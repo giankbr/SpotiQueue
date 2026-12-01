@@ -109,6 +109,7 @@ export default function Dashboard() {
   const playedKeysRef = useRef<Set<string>>(new Set());
   const currentKeyRef = useRef<string | null>(null);
   const currentNpRef = useRef<any>(null);
+  const lastAdvanceRef = useRef(0);
   const sessionIdRef = useRef<string | null>(null);
   const userIdRef = useRef<string | null>(null);
 
@@ -158,13 +159,16 @@ export default function Dashboard() {
   // Host: load and play the next unplayed track in the queue.
   const playNext = useCallback(() => {
     const q = queueRef.current;
-    const next = q.find((item) => !playedKeysRef.current.has(itemKey(item)));
+    if (!q.length || !playerRef.current) return;
 
-    if (!next || !playerRef.current) {
-      currentKeyRef.current = null;
-      return;
-    }
+    // Advance by position relative to the current track (robust against
+    // duplicate ids and spurious player "ended" events).
+    const curIdx = currentKeyRef.current ? q.findIndex((item) => itemKey(item) === currentKeyRef.current) : -1;
+    const next = q[curIdx + 1];
 
+    if (!next) return; // reached the end of the queue — keep the current track
+
+    lastAdvanceRef.current = Date.now();
     playedKeysRef.current.add(itemKey(next));
     currentKeyRef.current = itemKey(next);
 
@@ -232,7 +236,7 @@ export default function Dashboard() {
         onStateChange: (e: any) => {
           const YT = (window as any).YT;
           if (e.data === YT.PlayerState.ENDED) {
-            playNext();
+            if (Date.now() - lastAdvanceRef.current > 1200) playNext();
           } else if (e.data === YT.PlayerState.PLAYING) {
             setIsPlaying(true);
             if (currentNpRef.current && !currentNpRef.current.is_playing) {
@@ -319,7 +323,8 @@ export default function Dashboard() {
             pushNowPlaying(np);
           }
         } else if (st === states.completed || st === states.ended) {
-          playNext();
+          // Ignore the "completed" that fires when we swap the queue on a manual skip.
+          if (Date.now() - lastAdvanceRef.current > 1200) playNext();
         }
       });
 
