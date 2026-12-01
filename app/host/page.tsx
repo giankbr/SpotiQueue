@@ -82,8 +82,8 @@ export default function HostPage() {
   };
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-gradient-to-b from-brand-900 to-black p-4">
-      <Card className="w-full max-w-md bg-black/60 border-brand-500/30">
+    <div className="flex items-center justify-center min-h-screen app-bg p-4">
+      <Card className="w-full max-w-md glass-card">
         <CardHeader>
           <div className="flex items-center justify-center mb-4">
             <div className="bg-brand-500 p-3 rounded-full">
@@ -91,20 +91,20 @@ export default function HostPage() {
             </div>
           </div>
           <CardTitle className="text-2xl text-center text-white">Host a TuneQueue Session</CardTitle>
-          <CardDescription className="text-center text-gray-400">Start a collaborative queue. Music plays from YouTube in this browser tab.</CardDescription>
+          <CardDescription className="text-center text-gray-400">Start a collaborative queue. Music plays in this browser tab.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="session-name" className="text-white">
               Session Name
             </Label>
-            <Input id="session-name" placeholder="My Awesome Party" value={sessionName} onChange={(e) => setSessionName(e.target.value)} className="bg-black/60 border-brand-500/30 text-white" />
+            <Input id="session-name" placeholder="My Awesome Party" value={sessionName} onChange={(e) => setSessionName(e.target.value)} className="glass-card text-white" />
           </div>
           <div className="space-y-2">
             <Label htmlFor="host-name" className="text-white">
               Your Name
             </Label>
-            <Input id="host-name" placeholder="Host name" value={hostName} onChange={(e) => setHostName(e.target.value)} className="bg-black/60 border-brand-500/30 text-white" />
+            <Input id="host-name" placeholder="Host name" value={hostName} onChange={(e) => setHostName(e.target.value)} className="glass-card text-white" />
           </div>
           <div className="space-y-2">
             <Label htmlFor="session-code" className="text-white">
@@ -115,13 +115,13 @@ export default function HostPage() {
               placeholder="Create a simple code (e.g. PARTY123)"
               value={sessionCode}
               onChange={(e) => setSessionCode(e.target.value)}
-              className="bg-black/60 border-brand-500/30 text-white"
+              className="glass-card text-white"
             />
             <p className="text-sm text-gray-400">Create a simple code that's easy for your friends to type in.</p>
           </div>
         </CardContent>
         <CardFooter>
-          <Button className="w-full py-6 text-lg bg-brand-500 hover:bg-brand-600 text-white" onClick={handleCreate} disabled={isLoading || !sessionName.trim() || !hostName.trim() || !sessionCode.trim()}>
+          <Button className="w-full py-6 text-lg bg-brand-500 hover:bg-brand-600 text-white btn-glow" onClick={handleCreate} disabled={isLoading || !sessionName.trim() || !hostName.trim() || !sessionCode.trim()}>
             {isLoading ? (
               <span className="flex items-center">
                 <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">

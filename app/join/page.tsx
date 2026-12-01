@@ -12,8 +12,8 @@ import { Suspense, useEffect, useState } from 'react';
 // Loading skeleton component for Suspense fallback
 function JoinPageSkeleton() {
   return (
-    <div className="flex items-center justify-center min-h-screen bg-gradient-to-b from-brand-900 to-black p-4">
-      <Card className="w-full max-w-md bg-black/60 border-brand-500/30">
+    <div className="flex items-center justify-center min-h-screen app-bg p-4">
+      <Card className="w-full max-w-md glass-card">
         <CardHeader>
           <div className="flex items-center justify-center mb-4">
             <div className="bg-brand-500 p-3 rounded-full">
@@ -94,8 +94,8 @@ function JoinPageContent() {
   };
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-gradient-to-b from-brand-900 to-black p-4">
-      <Card className="w-full max-w-md bg-black/60 border-brand-500/30">
+    <div className="flex items-center justify-center min-h-screen app-bg p-4">
+      <Card className="w-full max-w-md glass-card">
         <CardHeader>
           <div className="flex items-center justify-center mb-4">
             <div className="bg-brand-500 p-3 rounded-full">
@@ -115,7 +115,7 @@ function JoinPageContent() {
               placeholder="Enter code"
               value={sessionCode}
               onChange={(e) => setSessionCode(e.target.value.toUpperCase())}
-              className="bg-black/60 border-brand-500/30 text-white text-center text-xl tracking-wider font-medium"
+              className="glass-card text-white text-center text-xl tracking-wider font-medium"
             />
             {codeFromURL && <p className="text-xs text-brand-400 mt-1">Code auto-filled from shared link</p>}
           </div>
@@ -128,13 +128,13 @@ function JoinPageContent() {
               placeholder="How others will see you"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              className="bg-black/60 border-brand-500/30 text-white"
+              className="glass-card text-white"
               autoFocus={!!codeFromURL} // Auto focus name field if code was provided
             />
           </div>
         </CardContent>
         <CardFooter>
-          <Button className="w-full py-6 text-lg bg-brand-500 hover:bg-brand-600 text-white" onClick={handleJoin} disabled={isLoading || !sessionCode.trim() || !username.trim()}>
+          <Button className="w-full py-6 text-lg bg-brand-500 hover:bg-brand-600 text-white btn-glow" onClick={handleJoin} disabled={isLoading || !sessionCode.trim() || !username.trim()}>
             {isLoading ? (
               <span className="flex items-center">
                 <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">

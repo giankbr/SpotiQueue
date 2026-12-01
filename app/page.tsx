@@ -4,10 +4,10 @@ import Link from 'next/link';
 
 export default function Home() {
   return (
-    <div className="min-h-screen bg-gradient-to-b from-brand-900 to-black text-white">
+    <div className="min-h-screen app-bg text-white">
       <div className="flex flex-col items-center justify-center min-h-screen px-6 py-12">
         {/* Main Card */}
-        <div className="w-full max-w-md bg-black/30 border border-white/5 rounded-2xl p-8 shadow-xl">
+        <div className="w-full max-w-md glass-card rounded-2xl p-8 shadow-xl">
           {/* Logo */}
           <div className="flex justify-center mb-6">
             <div className="bg-brand-500 p-4 rounded-full shadow-lg shadow-brand-500/20">
@@ -24,7 +24,7 @@ export default function Home() {
           {/* Buttons */}
           <div className="space-y-4">
             <Link href="/host" className="block">
-              <Button className="w-full py-6 text-lg bg-brand-500 hover:bg-brand-600 text-white font-medium">Host a Session</Button>
+              <Button className="w-full py-6 text-lg bg-brand-500 hover:bg-brand-600 text-white btn-glow font-medium">Host a Session</Button>
             </Link>
 
             <Link href="/join" className="block">

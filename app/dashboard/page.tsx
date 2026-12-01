@@ -789,9 +789,9 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-brand-900 to-black text-white">
+    <div className="min-h-screen app-bg text-white">
       {/* Header */}
-      <header className="bg-black/50 border-b border-white/5 px-4 py-3 sticky top-0 z-10">
+      <header className="bg-black/30 backdrop-blur-xl border-b border-white/10 px-4 py-3 sticky top-0 z-20">
         <div className="max-w-7xl mx-auto flex justify-between items-center">
           <div className="flex items-center space-x-3">
             <div className="bg-brand-500 p-2 rounded-full shadow-lg shadow-brand-500/20">
@@ -817,7 +817,7 @@ export default function Dashboard() {
         {/* Host-only YouTube player (Apple Music is audio-only, no iframe) */}
         {isHost && MUSIC_PROVIDER === 'youtube' && (
           <section className="mb-6">
-            <Card className="bg-black/30 border-white/5 overflow-hidden">
+            <Card className="glass-card overflow-hidden">
               <CardContent className="p-4">
                 <h2 className="text-lg font-bold mb-3 text-brand-500">Player</h2>
                 <div className="relative w-full overflow-hidden rounded-lg bg-black" style={{ aspectRatio: '16 / 9' }}>
@@ -836,15 +836,15 @@ export default function Dashboard() {
 
         {/* Now Playing Section */}
         <section>
-          <Card className="bg-black/30 border-white/5 mb-6 overflow-hidden">
+          <Card className="glass-card mb-6 overflow-hidden">
             <CardContent className="p-6">
               <div className="flex flex-col md:flex-row md:items-center gap-6">
                 {/* Album art */}
                 <div className="flex-shrink-0">
                   {currentlyPlaying && currentlyPlaying.item ? (
-                    <img src={currentlyPlaying.item?.album.images[0]?.url} alt={currentlyPlaying.item?.name} className="w-32 h-32 md:w-44 md:h-44 object-cover rounded-lg shadow-lg" />
+                    <img src={currentlyPlaying.item?.album.images[0]?.url} alt={currentlyPlaying.item?.name} className="w-32 h-32 md:w-44 md:h-44 object-cover rounded-2xl art-glow" />
                   ) : (
-                    <div className="w-32 h-32 md:w-44 md:h-44 rounded-lg bg-black/50 border border-white/5 flex items-center justify-center">
+                    <div className="w-32 h-32 md:w-44 md:h-44 rounded-lg glass-soft flex items-center justify-center">
                       <Music className="w-16 h-16 text-brand-500/50" />
                     </div>
                   )}
@@ -874,7 +874,7 @@ export default function Dashboard() {
 
                       {currentlyPlaying && currentlyPlaying.item && (
                         <div className="flex items-center mt-4 space-x-2">
-                          <Button variant="outline" size="sm" className="bg-brand-500 hover:bg-brand-600 text-white" onClick={handleFetchLyrics} disabled={loadingLyrics}>
+                          <Button variant="outline" size="sm" className="bg-brand-500 hover:bg-brand-600 text-white btn-glow" onClick={handleFetchLyrics} disabled={loadingLyrics}>
                             {loadingLyrics ? (
                               <span className="flex items-center">
                                 <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
@@ -895,7 +895,7 @@ export default function Dashboard() {
                       <h3 className="text-2xl font-bold text-white mb-2">Nothing playing yet</h3>
                       <p className="text-gray-300">{isHost ? 'Add songs to the queue and press play to start.' : 'Waiting for the host to start the music.'}</p>
                       {isHost && (
-                        <Button className="mt-4 bg-brand-500 hover:bg-brand-600 text-white" onClick={handlePlayPause} disabled={!playerReady || !hasUnplayedTracks}>
+                        <Button className="mt-4 bg-brand-500 hover:bg-brand-600 text-white btn-glow" onClick={handlePlayPause} disabled={!playerReady || !hasUnplayedTracks}>
                           <Play className="h-5 w-5 mr-2" /> Start Playing
                         </Button>
                       )}
@@ -904,7 +904,7 @@ export default function Dashboard() {
                 </div>
               </div>
               {showLyrics && currentlyPlaying?.item && (
-                <div className="mt-6 bg-black/50 p-5 rounded-lg border border-white/10 transition-all duration-300 ease-in-out">
+                <div className="mt-6 glass-soft p-5 rounded-xl transition-all duration-300 ease-in-out">
                   <div className="flex items-center justify-between mb-3">
                     <h3 className="text-lg font-bold text-brand-500">Lyrics</h3>
                     <Button variant="ghost" size="sm" className="h-8 w-8 rounded-full hover:bg-black/50" onClick={() => setShowLyrics(false)}>
@@ -933,22 +933,22 @@ export default function Dashboard() {
           {/* Party People - Sidebar */}
           <aside className="lg:col-span-1 space-y-6">
             {/* People section */}
-            <Card className="bg-black/30 border-white/5">
+            <Card className="glass-card">
               <CardContent className="p-5">
                 <div className="flex items-center justify-between mb-4">
                   <h2 className="text-lg font-bold flex items-center text-brand-500">
                     <Users className="mr-2 h-4 w-4" />
                     Party People
                   </h2>
-                  <span className="bg-black/50 text-white text-xs font-medium px-2 py-1 rounded-full">{users.length}</span>
+                  <span className="bg-white/10 text-white text-xs font-medium px-2.5 py-1 rounded-full">{users.length}</span>
                 </div>
 
-                <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
+                <div className="space-y-2 max-h-[300px] overflow-y-auto custom-scrollbar pr-1">
                   {users.map((user) => (
                     <div
                       key={user.id}
-                      className={`flex items-center justify-between p-2 rounded-md
-                        ${user.id === userId ? 'bg-brand-500/20 border border-brand-500' : 'bg-black/50 hover:bg-black/70 border border-white/5'}`}
+                      className={`flex items-center justify-between p-2 rounded-xl
+                        ${user.id === userId ? 'bg-brand-500/20 border border-brand-500' : 'glass-soft'}`}
                     >
                       <div className="flex items-center space-x-2">
                         {user.avatar ? (
@@ -971,7 +971,7 @@ export default function Dashboard() {
             </Card>
 
             {/* Session info card */}
-            <Card className="bg-black/30 border-white/5">
+            <Card className="glass-card">
               <CardContent className="p-5">
                 <h2 className="text-lg font-bold mb-3 text-brand-500">Session Info</h2>
 
@@ -1007,7 +1007,7 @@ export default function Dashboard() {
 
                 <div className="mt-5">
                   <Button
-                    className="w-full bg-brand-500 hover:bg-brand-600 text-white font-medium"
+                    className="w-full bg-brand-500 hover:bg-brand-600 text-white btn-glow font-medium"
                     onClick={() => {
                       const url = window.location.origin + `/join?code=${sessionCode}`;
                       navigator.clipboard.writeText(url);
@@ -1024,7 +1024,7 @@ export default function Dashboard() {
           {/* Main content area - Search and Queue */}
           <div className="lg:col-span-3 space-y-6">
             {/* Search Section */}
-            <Card className="bg-black/30 border-white/5">
+            <Card className="glass-card">
               <CardContent className="p-5">
                 <h2 className="text-lg font-bold mb-4 text-brand-500">Add Songs</h2>
                 <div className="flex space-x-2">
@@ -1033,26 +1033,26 @@ export default function Dashboard() {
                     <Input
                       type="text"
                       placeholder="Search for songs, artists..."
-                      className="pl-10 bg-black/50 border-white/5 text-white"
+                      className="pl-10 h-11 bg-white/5 border-white/10 text-white"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       onKeyPress={(e) => e.key === 'Enter' && handleSearch()}
                     />
                   </div>
-                  <Button className="bg-brand-500 hover:bg-brand-600 text-white font-medium" onClick={handleSearch} disabled={isSearching}>
+                  <Button className="bg-brand-500 hover:bg-brand-600 text-white btn-glow font-medium" onClick={handleSearch} disabled={isSearching}>
                     {isSearching ? <RefreshCw className="h-5 w-5 animate-spin" /> : 'Search'}
                   </Button>
                 </div>
 
-                <div className="mt-4 space-y-2 max-h-[400px] overflow-y-auto pr-1">
+                <div className="mt-4 space-y-2 max-h-[400px] overflow-y-auto custom-scrollbar pr-1">
                   {searchResults.length > 0 ? (
                     searchResults.map((track) => (
-                      <div key={track.id} className="flex items-center justify-between p-3 bg-black/50 hover:bg-black/70 border border-white/5 rounded-md">
+                      <div key={track.id} className="flex items-center justify-between p-3 glass-soft rounded-xl">
                         <div className="flex items-center space-x-3">
                           {track.albumArt ? (
                             <img src={track.albumArt} alt={track.name} className="w-12 h-12 rounded shadow-md object-cover" />
                           ) : (
-                            <div className="w-12 h-12 bg-black/70 rounded flex items-center justify-center">
+                            <div className="w-12 h-12 bg-white/5 rounded-lg flex items-center justify-center">
                               <Music className="w-6 h-6 text-brand-500/70" />
                             </div>
                           )}
@@ -1063,7 +1063,7 @@ export default function Dashboard() {
                         </div>
                         <div className="flex items-center space-x-3">
                           {track.duration > 0 && <span className="text-sm text-gray-400">{formatDuration(track.duration)}</span>}
-                          <Button size="sm" className="bg-brand-500 hover:bg-brand-600 text-white" onClick={() => handleAddToQueue(track)}>
+                          <Button size="sm" className="bg-brand-500 hover:bg-brand-600 text-white btn-glow" onClick={() => handleAddToQueue(track)}>
                             <Plus className="h-5 w-5" />
                           </Button>
                         </div>
@@ -1081,25 +1081,25 @@ export default function Dashboard() {
             </Card>
 
             {/* Queue Section */}
-            <Card className="bg-black/30 border-white/5">
+            <Card className="glass-card">
               <CardContent className="p-5">
                 <div className="flex items-center justify-between mb-4">
                   <h2 className="text-lg font-bold text-brand-500">Up Next in Queue</h2>
-                  <span className="bg-black/50 text-white text-xs font-medium px-2 py-1 rounded-full">{queue.filter((item) => !hasTrackBeenPlayed(item)).length} songs</span>
+                  <span className="bg-white/10 text-white text-xs font-medium px-2.5 py-1 rounded-full">{queue.filter((item) => !hasTrackBeenPlayed(item)).length} songs</span>
                 </div>
 
                 {queue.filter((item) => !hasTrackBeenPlayed(item)).length > 0 ? (
-                  <div className="space-y-2 max-h-[400px] overflow-y-auto pr-1">
+                  <div className="space-y-2 max-h-[400px] overflow-y-auto custom-scrollbar pr-1">
                     {queue
                       .filter((item) => !hasTrackBeenPlayed(item))
                       .map((item, index) => (
-                        <div key={`${item.id}-${index}`} className="flex items-center space-x-3 p-3 bg-black/50 border border-white/5 rounded-md hover:bg-black/70">
+                        <div key={`${item.id}-${index}`} className="flex items-center space-x-3 p-3 glass-soft rounded-xl hover:bg-black/70">
                           <div className="flex-shrink-0 w-10 text-xs font-medium text-gray-500 text-center">{index + 1}</div>
                           <div className="flex-shrink-0">
                             {item.albumArt ? (
                               <img src={item.albumArt} alt={item.name} className="w-12 h-12 rounded shadow-sm object-cover" />
                             ) : (
-                              <div className="w-12 h-12 bg-black/70 rounded flex items-center justify-center">
+                              <div className="w-12 h-12 bg-white/5 rounded-lg flex items-center justify-center">
                                 <Music className="w-5 h-5 text-brand-500/70" />
                               </div>
                             )}
@@ -1120,7 +1120,7 @@ export default function Dashboard() {
                             </div>
                           </div>
                           <div className="flex items-center space-x-2">
-                            <div className="flex-shrink-0 text-xs text-gray-400 bg-black/50 py-1 px-2 rounded-full">{users.find((u) => u.id === item.addedBy)?.name || 'Unknown'}</div>
+                            <div className="flex-shrink-0 text-xs text-gray-400 bg-white/10 py-1 px-2.5 rounded-full">{users.find((u) => u.id === item.addedBy)?.name || 'Unknown'}</div>
                             {(isHost || item.addedBy === userId) && (
                               <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full hover:bg-red-500/20 hover:text-red-400" onClick={() => handleRemoveFromQueue(item, index)}>
                                 <X className="h-4 w-4" />
@@ -1150,12 +1150,12 @@ export default function Dashboard() {
                         .filter((item) => hasTrackBeenPlayed(item))
                         .slice(0, 5)
                         .map((item, index) => (
-                          <div key={`played-${item.id}-${index}`} className="flex items-center space-x-3 p-2 bg-black/30 rounded-md">
+                          <div key={`played-${item.id}-${index}`} className="flex items-center space-x-3 p-2 glass-soft rounded-xl">
                             <div className="flex-shrink-0">
                               {item.albumArt ? (
                                 <img src={item.albumArt} alt={item.name} className="w-9 h-9 rounded opacity-70 object-cover" />
                               ) : (
-                                <div className="w-9 h-9 bg-black/70 rounded flex items-center justify-center">
+                                <div className="w-9 h-9 bg-white/5 rounded-lg flex items-center justify-center">
                                   <Music className="w-4 h-4 text-brand-500/50" />
                                 </div>
                               )}
