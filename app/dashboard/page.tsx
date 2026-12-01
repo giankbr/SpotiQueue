@@ -6,7 +6,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/use-toast';
 import { supabaseClient } from '@/lib/supabase-client';
-import { Clock, FileText, Info, Music, Pause, Play, Plus, RefreshCw, Search, Share2, SkipForward, Users, X } from 'lucide-react';
+import { Clock, FileText, Music, Pause, Play, Plus, RefreshCw, Search, Share2, SkipForward, Users, X } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -828,16 +828,6 @@ export default function Dashboard() {
       </header>
 
       <main className="max-w-7xl mx-auto p-4 md:p-6">
-        {/* Host tip for Apple Music auth (host only) */}
-        {isHost && MUSIC_PROVIDER === 'apple' && (
-          <div className="mb-6 flex items-start gap-3 rounded-xl glass-soft px-4 py-3 text-sm">
-            <Info className="h-4 w-4 mt-0.5 text-brand-400 flex-shrink-0" />
-            <p className="text-gray-300">
-              <span className="text-white font-medium">Apple Music tip:</span> playback works best in <span className="text-brand-400 font-medium">Safari</span>. In Chrome, privacy extensions can blank out the Apple sign-in. You also need an active Apple Music subscription to play full songs.
-            </p>
-          </div>
-        )}
-
         {/* Host-only YouTube player (Apple Music is audio-only, no iframe) */}
         {isHost && MUSIC_PROVIDER === 'youtube' && (
           <section className="mb-6">

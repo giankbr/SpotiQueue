@@ -6,9 +6,22 @@ import './globals.css';
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
 const instrumentSerif = Instrument_Serif({ subsets: ['latin'], weight: '400', variable: '--font-instrument-serif' });
 
+const description = 'Collaborative music queue for your parties and gatherings. Add songs together and vibe.';
+
 export const metadata: Metadata = {
   title: 'TuneQueue',
-  description: 'Collaborative music queue powered by YouTube',
+  description,
+  openGraph: {
+    title: 'TuneQueue',
+    description,
+    siteName: 'TuneQueue',
+    type: 'website',
+  },
+  twitter: {
+    card: 'summary',
+    title: 'TuneQueue',
+    description,
+  },
 };
 
 export default function RootLayout({
