@@ -26,6 +26,7 @@ type Track = {
 type QueueItem = Track & {
   addedBy: string;
   addedAt: number;
+  dbId?: string; // the queue_items row id, when loaded from the DB
 };
 
 type SessionUser = {
@@ -124,6 +125,7 @@ export default function Dashboard() {
   const autoplayRef = useRef(true);
   const playbackHistoryRef = useRef<string[]>([]);
   const playerHasTrackRef = useRef(false);
+  const notFoundCountRef = useRef(0);
   const sessionIdRef = useRef<string | null>(null);
   const userIdRef = useRef<string | null>(null);
 
@@ -498,20 +500,26 @@ export default function Dashboard() {
 
         if (!response.ok) {
           if (response.status === 404) {
-            toast({
-              title: 'Session Ended',
-              description: 'The session has ended or no longer exists.',
-              variant: 'destructive',
-            });
-            router.push('/');
-            return;
+            // Tolerate transient 404s (e.g. during a deploy) — only leave after a few in a row.
+            notFoundCountRef.current++;
+            if (notFoundCountRef.current >= 3) {
+              toast({
+                title: 'Session Ended',
+                description: 'The session has ended or no longer exists.',
+                variant: 'destructive',
+              });
+              router.push('/');
+              return;
+            }
+          } else {
+            throw new Error(`Status error: ${response.status}`);
           }
-          throw new Error(`Status error: ${response.status}`);
         }
 
-        const data = await response.json();
+        const data = response.ok ? await response.json() : null;
 
-        if (isActive) {
+        if (isActive && data) {
+          notFoundCountRef.current = 0;
           setQueue(data.session.queue || []);
           setUsers(data.session.users || []);
 
@@ -550,16 +558,10 @@ export default function Dashboard() {
         const response = await fetch(`/api/session/status?sessionId=${sessionId}`);
 
         if (!response.ok) {
-          if (response.status === 404) {
-            toast({
-              title: 'Session Ended',
-              description: 'The session has ended or no longer exists.',
-              variant: 'destructive',
-            });
-            router.push('/');
-            return;
-          }
-          throw new Error(`Status error: ${response.status}`);
+          // Don't kick the user on a transient failure here; the status poll
+          // (guests) and realtime keep things in sync, and a real "gone" is
+          // handled there after repeated 404s.
+          return;
         }
 
         const data = await response.json();
@@ -579,7 +581,7 @@ export default function Dashboard() {
     fetchSessionData();
 
     const queueSubscription = supabaseClient
-      .channel('queue-changes')
+      .channel(`queue-${sessionId}`)
       .on(
         'postgres_changes',
         {
@@ -595,6 +597,7 @@ export default function Dashboard() {
 
             const formattedQueue = data.map((item) => ({
               id: item.track_id,
+              dbId: item.id,
               uri: item.track_uri,
               name: item.track_name,
               artists: item.artists,
@@ -614,7 +617,7 @@ export default function Dashboard() {
       .subscribe();
 
     const usersSubscription = supabaseClient
-      .channel('users-changes')
+      .channel(`users-${sessionId}`)
       .on(
         'postgres_changes',
         {
@@ -644,7 +647,7 @@ export default function Dashboard() {
       .subscribe();
 
     const sessionSubscription = supabaseClient
-      .channel('session-changes')
+      .channel(`session-${sessionId}`)
       .on(
         'postgres_changes',
         {
@@ -739,6 +742,7 @@ export default function Dashboard() {
       setQueue(
         data.map((item) => ({
           id: item.track_id,
+          dbId: item.id,
           uri: item.track_uri,
           name: item.track_name,
           artists: item.artists,
@@ -800,7 +804,7 @@ export default function Dashboard() {
     }
   };
 
-  const handleRemoveFromQueue = async (item: QueueItem, index: number) => {
+  const handleRemoveFromQueue = async (item: QueueItem) => {
     if (!sessionId || !userId) return;
 
     // Optimistic: remove from the UI immediately so it never feels stuck.
@@ -812,9 +816,12 @@ export default function Dashboard() {
     }
 
     try {
-      const { data: queueItemData } = await supabaseClient.from('queue_items').select('id').eq('session_id', sessionId).eq('track_id', item.id).eq('added_by', item.addedBy).limit(1).single();
-
-      const queueItemId = queueItemData?.id;
+      // Prefer the exact DB row id (removes the precise instance, even with duplicates).
+      let queueItemId = item.dbId;
+      if (!queueItemId) {
+        const { data: queueItemData } = await supabaseClient.from('queue_items').select('id').eq('session_id', sessionId).eq('track_id', item.id).eq('added_by', item.addedBy).limit(1).single();
+        queueItemId = queueItemData?.id;
+      }
       if (!queueItemId) return; // already gone
 
       const response = await fetch('/api/queue/remove', {
@@ -1319,7 +1326,7 @@ export default function Dashboard() {
                           <div className="flex items-center space-x-2">
                             <div className="flex-shrink-0 text-xs text-muted-foreground bg-muted/60 py-1 px-2.5 rounded-full">{users.find((u) => u.id === item.addedBy)?.name || 'Unknown'}</div>
                             {(isHost || item.addedBy === userId) && (
-                              <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full hover:bg-red-500/20 hover:text-red-400" onClick={() => handleRemoveFromQueue(item, index)}>
+                              <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full hover:bg-red-500/20 hover:text-red-400" onClick={() => handleRemoveFromQueue(item)}>
                                 <X className="h-4 w-4" />
                               </Button>
                             )}

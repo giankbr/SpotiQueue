@@ -10,6 +10,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Session name is required' }, { status: 400 });
     }
 
+    if (typeof name !== 'string' || name.length > 100 || (code && (typeof code !== 'string' || code.length > 24)) || (hostName && String(hostName).length > 60)) {
+      return NextResponse.json({ error: 'Invalid input' }, { status: 400 });
+    }
+
     // Host identity is generated client-side (no OAuth login).
     const userId = hostId || uuidv4();
 

@@ -38,17 +38,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Failed to remove track from queue' }, { status: 500 });
     }
 
-    // Decrement the song count for the user who added it
-    if (queueItem.added_by) {
-      const { data: userData, error: userError } = await supabaseClient.from('session_users').select('songs_added').eq('id', queueItem.added_by).eq('session_id', sessionId).single();
-
-      if (!userError && userData) {
-        // Only decrease if greater than 0
-        const newCount = Math.max(0, (userData.songs_added || 1) - 1);
-
-        await supabaseClient.from('session_users').update({ songs_added: newCount }).eq('id', queueItem.added_by).eq('session_id', sessionId);
-      }
-    }
+    // songs_added is maintained atomically by a DB trigger (sync_songs_added).
 
     return NextResponse.json({
       success: true,

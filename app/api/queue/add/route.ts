@@ -5,8 +5,14 @@ export async function POST(req: NextRequest) {
   try {
     const { sessionId, userId, track } = await req.json();
 
-    if (!sessionId || !userId || !track) {
+    if (!sessionId || !userId || !track || !track.id) {
       return NextResponse.json({ error: 'Session ID, user ID, and track are required' }, { status: 400 });
+    }
+
+    // Guard against oversized payloads.
+    const tooLong = (v: unknown, max: number) => typeof v === 'string' && v.length > max;
+    if (tooLong(track.name, 300) || tooLong(track.artists, 300) || tooLong(track.album, 300) || tooLong(track.id, 200) || tooLong(track.albumArt, 1000)) {
+      return NextResponse.json({ error: 'Track fields too long' }, { status: 400 });
     }
 
     // Verify the session exists and get host info
@@ -17,7 +23,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Check if the user exists in the session
-    const { data: userData, error: userError } = await supabaseClient.from('session_users').select('*').eq('id', userId).eq('session_id', sessionId).single();
+    const { error: userError } = await supabaseClient.from('session_users').select('id').eq('id', userId).eq('session_id', sessionId).single();
 
     // If user doesn't exist, create them with default values
     if (userError) {
@@ -53,14 +59,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Failed to add track to queue' }, { status: 500 });
     }
 
-    // Update the user's song count
-    let currentSongCount = userData?.songs_added || 0;
-
-    await supabaseClient
-      .from('session_users')
-      .update({ songs_added: currentSongCount + 1 })
-      .eq('id', userId)
-      .eq('session_id', sessionId);
+    // songs_added is maintained atomically by a DB trigger (sync_songs_added).
 
     return NextResponse.json({
       success: true,
