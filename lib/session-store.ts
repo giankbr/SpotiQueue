@@ -2,7 +2,9 @@ import { createClient } from '@supabase/supabase-js';
 
 // Initialize Supabase client
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL as string;
-const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY as string;
+// Prefer the service-role key; fall back to the anon key (works because these
+// tables have RLS disabled and the app has no per-user auth).
+const supabaseKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) as string;
 const supabase = createClient(supabaseUrl, supabaseKey);
 
 export type SessionUser = {
