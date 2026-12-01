@@ -1007,14 +1007,11 @@ export default function Dashboard() {
           </section>
         )}
 
-        {/* Main content grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Left rail: Now Playing + people + session (sticky on desktop) */}
-          <aside className="lg:col-span-1 space-y-6 lg:sticky lg:top-20 lg:self-start">
-            {/* Now Playing */}
-            <Card className="glass-card overflow-hidden">
-            <CardContent className="p-5">
-              <div className="flex flex-col gap-4">
+        {/* Now Playing hero */}
+        <section className="mb-6">
+          <Card className="glass-card overflow-hidden">
+            <CardContent className="p-6">
+              <div className="flex flex-col md:flex-row md:items-start gap-6">
                 {/* Album art */}
                 <div className="flex-shrink-0 relative">
                   {currentlyPlaying && currentlyPlaying.item ? (
@@ -1128,7 +1125,12 @@ export default function Dashboard() {
               )}
             </CardContent>
           </Card>
+        </section>
 
+        {/* Main content grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Left sidebar: people + session (sticky on desktop) */}
+          <aside className="lg:col-span-1 space-y-6 lg:sticky lg:top-20 lg:self-start">
             {/* People section */}
             <Card className="glass-card">
               <CardContent className="p-5">
