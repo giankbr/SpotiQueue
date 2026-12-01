@@ -1,3 +1,4 @@
+import AsciiField from '@/components/ascii-field';
 import { ThemeProvider } from '@/components/theme-provider';
 import { Toaster } from '@/components/ui/toaster';
 import type { Metadata } from 'next';
@@ -37,6 +38,7 @@ export default function RootLayout({
       </head>
       <body>
         <ThemeProvider>
+          <AsciiField />
           {children}
           <Toaster />
         </ThemeProvider>
