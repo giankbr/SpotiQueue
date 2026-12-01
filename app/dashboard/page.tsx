@@ -103,6 +103,7 @@ export default function Dashboard() {
   const [playedKeys, setPlayedKeys] = useState<string[]>([]);
   const [currentItemKey, setCurrentItemKey] = useState<string | null>(null);
   const [isLoadingTrack, setIsLoadingTrack] = useState(false);
+  const [addingTrackId, setAddingTrackId] = useState<string | null>(null);
   const [lyricsData, setLyricsData] = useState<{ plain: string; synced: { time: number; text: string }[] | null } | null>(null);
   const [lyricsOpen, setLyricsOpen] = useState(true);
   const [loadingLyrics, setLoadingLyrics] = useState(false);
@@ -732,6 +733,26 @@ export default function Dashboard() {
   }, [searchQuery]);
 
   // Handle adding to queue.
+  // Reload the queue from the database (single source of truth, idempotent).
+  const refreshQueue = async (sid: string) => {
+    const { data } = await supabaseClient.from('queue_items').select('*').eq('session_id', sid).order('added_at', { ascending: true });
+    if (data) {
+      setQueue(
+        data.map((item) => ({
+          id: item.track_id,
+          uri: item.track_uri,
+          name: item.track_name,
+          artists: item.artists,
+          album: item.album,
+          albumArt: item.album_art,
+          duration: item.duration,
+          addedBy: item.added_by,
+          addedAt: new Date(item.added_at).getTime(),
+        }))
+      );
+    }
+  };
+
   const handleAddToQueue = async (track: Track) => {
     if (!sessionId || !userId) {
       toast({
@@ -741,6 +762,9 @@ export default function Dashboard() {
       });
       return;
     }
+
+    if (addingTrackId) return; // ignore rapid double-clicks while one is in flight
+    setAddingTrackId(track.id);
 
     try {
       const response = await fetch('/api/queue/add', {
@@ -763,13 +787,9 @@ export default function Dashboard() {
 
       await parseJsonResponse(response, 'Failed to add track to queue');
 
-      const queuedTrack: QueueItem = {
-        ...track,
-        addedBy: userId,
-        addedAt: Date.now(),
-      };
-
-      setQueue((prevQueue) => [...prevQueue, queuedTrack]);
+      // Reload from the DB instead of appending optimistically — the realtime
+      // subscription also reloads, so both converge to one copy (no duplicates).
+      await refreshQueue(sessionId);
 
       toast({
         title: 'Added to Queue',
@@ -782,6 +802,8 @@ export default function Dashboard() {
         description: 'Failed to add track to queue.',
         variant: 'destructive',
       });
+    } finally {
+      setAddingTrackId(null);
     }
   };
 
@@ -816,6 +838,8 @@ export default function Dashboard() {
       await parseJsonResponse(response, 'Failed to remove track');
     } catch (error) {
       console.error('Error removing from queue:', error);
+      // Removal failed — resync with the DB so the item reappears.
+      await refreshQueue(sessionId).catch(() => {});
       toast({
         title: 'Error',
         description: error instanceof Error ? error.message : 'Failed to remove track',
@@ -1243,8 +1267,8 @@ export default function Dashboard() {
                         </div>
                         <div className="flex items-center space-x-3">
                           {track.duration > 0 && <span className="text-sm text-muted-foreground">{formatDuration(track.duration)}</span>}
-                          <Button size="sm" className="bg-brand-500 hover:bg-brand-600 text-white btn-glow" onClick={() => handleAddToQueue(track)}>
-                            <Plus className="h-5 w-5" />
+                          <Button size="sm" className="bg-brand-500 hover:bg-brand-600 text-white btn-glow" onClick={() => handleAddToQueue(track)} disabled={addingTrackId !== null}>
+                            {addingTrackId === track.id ? <RefreshCw className="h-5 w-5 animate-spin" /> : <Plus className="h-5 w-5" />}
                           </Button>
                         </div>
                       </div>
