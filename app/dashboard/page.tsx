@@ -583,6 +583,20 @@ export default function Dashboard() {
     }
   };
 
+  // Debounced auto-search: search as the user types (no need to click Search).
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length < 2) {
+      setSearchResults([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      handleSearch();
+    }, 450);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchQuery]);
+
   // Handle adding to queue.
   const handleAddToQueue = async (track: Track) => {
     if (!sessionId || !userId) {
