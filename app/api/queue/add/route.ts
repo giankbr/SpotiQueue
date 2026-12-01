@@ -1,8 +1,9 @@
-import { supabaseClient } from '@/lib/supabase-client';
+import { getSupabaseAdmin } from '@/lib/supabase-client';
 import { NextRequest, NextResponse } from 'next/server';
 
 export async function POST(req: NextRequest) {
   try {
+    const supabaseClient = getSupabaseAdmin();
     const { sessionId, userId, track } = await req.json();
 
     if (!sessionId || !userId || !track || !track.id) {
