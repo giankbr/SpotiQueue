@@ -9,9 +9,9 @@ import { Switch } from '@/components/ui/switch';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { toast } from '@/components/ui/use-toast';
 import { supabaseClient } from '@/lib/supabase-client';
-import { Clock, FileText, Music, Pause, Play, Plus, RefreshCw, Search, Share2, SkipForward, Users, Volume2, X } from 'lucide-react';
+import { ChevronDown, Clock, FileText, Music, Pause, Play, Plus, RefreshCw, Search, Share2, SkipForward, Users, Volume2, X } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 type Track = {
   id: string;
@@ -100,8 +100,11 @@ export default function Dashboard() {
   const [userName, setUserName] = useState<string | null>(null);
   const [hostId, setHostId] = useState<string | null>(null);
   const [playbackHistory, setPlaybackHistory] = useState<string[]>([]);
-  const [showLyrics, setShowLyrics] = useState(false);
-  const [lyrics, setLyrics] = useState<string>('');
+  const [playedKeys, setPlayedKeys] = useState<string[]>([]);
+  const [currentItemKey, setCurrentItemKey] = useState<string | null>(null);
+  const [isLoadingTrack, setIsLoadingTrack] = useState(false);
+  const [lyricsData, setLyricsData] = useState<{ plain: string; synced: { time: number; text: string }[] | null } | null>(null);
+  const [lyricsOpen, setLyricsOpen] = useState(true);
   const [loadingLyrics, setLoadingLyrics] = useState(false);
   const [playerReady, setPlayerReady] = useState(false);
   const [apiReady, setApiReady] = useState(false);
@@ -149,9 +152,16 @@ export default function Dashboard() {
     if (!cp?.item?.id || queue.length === 0) return;
     const idx = queue.findIndex((i) => i.id === cp.item.id);
     if (idx < 0) return;
-    for (let k = 0; k <= idx; k++) playedKeysRef.current.add(itemKey(queue[k]));
+    const keys: string[] = [];
+    for (let k = 0; k <= idx; k++) {
+      const key = itemKey(queue[k]);
+      playedKeysRef.current.add(key);
+      keys.push(key);
+    }
     currentKeyRef.current = itemKey(queue[idx]);
     currentNpRef.current = cp;
+    setPlayedKeys(keys);
+    setCurrentItemKey(itemKey(queue[idx]));
     setIsPlaying(false); // player isn't actually playing until the host presses play
   }, [isHost, currentlyPlaying, queue]);
 
@@ -226,10 +236,14 @@ export default function Dashboard() {
     (item: QueueItem) => {
       if (!playerRef.current) return;
 
+      const key = itemKey(item);
       lastAdvanceRef.current = Date.now();
       playerHasTrackRef.current = true;
-      playedKeysRef.current.add(itemKey(item));
-      currentKeyRef.current = itemKey(item);
+      playedKeysRef.current.add(key);
+      currentKeyRef.current = key;
+      setPlayedKeys((prev) => (prev.includes(key) ? prev : [...prev, key]));
+      setCurrentItemKey(key);
+      setIsLoadingTrack(true);
 
       try {
         if (MUSIC_PROVIDER === 'apple') {
@@ -237,13 +251,19 @@ export default function Dashboard() {
           playerRef.current
             .setQueue({ song: item.id })
             .then(() => playerRef.current.play())
-            .catch((err: any) => console.error('Error playing Apple Music track:', err));
+            .catch((err: any) => {
+              console.error('Error playing Apple Music track:', err);
+              setIsLoadingTrack(false);
+            });
         } else {
           playerRef.current.loadVideoById(item.id);
         }
       } catch (err) {
         console.error('Error loading track:', err);
+        setIsLoadingTrack(false);
       }
+      // Failsafe: clear the loading state even if the player never reports "playing".
+      setTimeout(() => setIsLoadingTrack(false), 8000);
 
       const np = buildNowPlaying(item, true);
       currentNpRef.current = np;
@@ -278,18 +298,27 @@ export default function Dashboard() {
     const q = queueRef.current;
     if (!playerRef.current) return;
 
-    // Advance by position relative to the current track (robust against
-    // duplicate ids and spurious player "ended" events).
+    // Find the next *unplayed* queue item after the current position (robust
+    // against duplicate ids, reordering, and random autoplay tracks).
     const curIdx = currentKeyRef.current ? q.findIndex((item) => itemKey(item) === currentKeyRef.current) : -1;
-    const next = q[curIdx + 1];
 
-    if (!next) {
-      // End of queue: keep the music going with a random pick when autoplay is on.
-      if (autoplayRef.current) playRandom();
+    let next: QueueItem | null = null;
+    for (let i = curIdx + 1; i < q.length; i++) {
+      if (!playedKeysRef.current.has(itemKey(q[i]))) {
+        next = q[i];
+        break;
+      }
+    }
+    // Nothing after the current track: fall back to any earlier unplayed item.
+    if (!next) next = q.find((item) => !playedKeysRef.current.has(itemKey(item))) || null;
+
+    if (next) {
+      startPlayback(next);
       return;
     }
 
-    startPlayback(next);
+    // Everything in the queue has played — keep going with a random pick.
+    if (autoplayRef.current) playRandom();
   }, [startPlayback, playRandom]);
 
   // Host: load the YouTube IFrame API script.
@@ -337,6 +366,7 @@ export default function Dashboard() {
             if (Date.now() - lastAdvanceRef.current > 1200) playNext();
           } else if (e.data === YT.PlayerState.PLAYING) {
             setIsPlaying(true);
+            setIsLoadingTrack(false);
             if (currentNpRef.current && !currentNpRef.current.is_playing) {
               const np = { ...currentNpRef.current, is_playing: true };
               currentNpRef.current = np;
@@ -392,7 +422,7 @@ export default function Dashboard() {
       const MusicKit = (window as any).MusicKit;
       const music = await MusicKit.configure({
         developerToken: token,
-        app: { name: 'TuneQueue', build: '1.0.0' },
+        app: { name: 'Setlist', build: '1.0.0' },
       });
 
       if (cancelled) return;
@@ -406,6 +436,7 @@ export default function Dashboard() {
 
         if (st === states.playing) {
           setIsPlaying(true);
+          setIsLoadingTrack(false);
           if (currentNpRef.current && !currentNpRef.current.is_playing) {
             const np = { ...currentNpRef.current, is_playing: true };
             currentNpRef.current = np;
@@ -757,14 +788,19 @@ export default function Dashboard() {
   const handleRemoveFromQueue = async (item: QueueItem, index: number) => {
     if (!sessionId || !userId) return;
 
+    // Optimistic: remove from the UI immediately so it never feels stuck.
+    setQueue((prevQueue) => prevQueue.filter((qItem) => !(qItem.id === item.id && qItem.addedBy === item.addedBy && qItem.addedAt === item.addedAt)));
+    if (item.addedBy) {
+      setUsers((prevUsers) =>
+        prevUsers.map((user) => (user.id === item.addedBy ? { ...user, songsAdded: Math.max(0, (user.songsAdded || 1) - 1) } : user))
+      );
+    }
+
     try {
       const { data: queueItemData } = await supabaseClient.from('queue_items').select('id').eq('session_id', sessionId).eq('track_id', item.id).eq('added_by', item.addedBy).limit(1).single();
 
       const queueItemId = queueItemData?.id;
-
-      if (!queueItemId) {
-        throw new Error('Could not find queue item in database');
-      }
+      if (!queueItemId) return; // already gone
 
       const response = await fetch('/api/queue/remove', {
         method: 'POST',
@@ -778,29 +814,6 @@ export default function Dashboard() {
       });
 
       await parseJsonResponse(response, 'Failed to remove track');
-
-      setQueue((prevQueue) => {
-        return prevQueue.filter((qItem) => !(qItem.id === item.id && qItem.addedBy === item.addedBy && qItem.addedAt === item.addedAt));
-      });
-
-      if (item.addedBy) {
-        setUsers((prevUsers) =>
-          prevUsers.map((user) => {
-            if (user.id === item.addedBy) {
-              return {
-                ...user,
-                songsAdded: Math.max(0, (user.songsAdded || 1) - 1),
-              };
-            }
-            return user;
-          })
-        );
-      }
-
-      toast({
-        title: 'Removed from Queue',
-        description: `"${item.name}" has been removed from the queue.`,
-      });
     } catch (error) {
       console.error('Error removing from queue:', error);
       toast({
@@ -865,7 +878,10 @@ export default function Dashboard() {
     });
   };
 
-  const hasUnplayedTracks = queue.some((item) => !playedKeysRef.current.has(itemKey(item)));
+  // Up-next / played split, keyed by itemKey so duplicate tracks behave correctly.
+  const upNextQueue = queue.filter((item) => !playedKeys.includes(itemKey(item)));
+  const playedQueue = queue.filter((item) => playedKeys.includes(itemKey(item)) && itemKey(item) !== currentItemKey);
+  const hasUnplayedTracks = upNextQueue.length > 0;
 
   // Format time (ms to min:sec).
   const formatDuration = (ms: number) => {
@@ -874,44 +890,51 @@ export default function Dashboard() {
     return `${minutes}:${seconds.toString().padStart(2, '0')}`;
   };
 
-  const hasTrackBeenPlayed = (track: QueueItem) => {
-    if (!currentlyPlaying || !currentlyPlaying.item) return false;
-    if (track.id === currentlyPlaying.item.id) return true;
-    if (playbackHistory.includes(track.id)) return true;
-    if (playbackHistory.includes(track.id) && currentlyPlaying.timestamp) {
-      return track.addedAt < currentlyPlaying.timestamp;
+  // Auto-fetch lyrics whenever the current track changes.
+  const currentTrackId = currentlyPlaying?.item?.id;
+  useEffect(() => {
+    const item = currentlyPlaying?.item;
+    if (!item?.name) {
+      setLyricsData(null);
+      return;
     }
-    return false;
-  };
-
-  const handleFetchLyrics = async () => {
-    if (!currentlyPlaying?.item) return;
-
+    let cancelled = false;
     setLoadingLyrics(true);
-    try {
-      const trackName = currentlyPlaying.item.name;
-      const artistName = currentlyPlaying.item.artists[0].name;
-
-      const response = await fetch(`/api/lyrics?track=${encodeURIComponent(trackName)}&artist=${encodeURIComponent(artistName)}`);
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch lyrics');
-      }
-
-      const data = await response.json();
-      setLyrics(data.lyrics);
-      setShowLyrics(true);
-    } catch (error) {
-      console.error('Error fetching lyrics:', error);
-      toast({
-        title: 'Lyrics Error',
-        description: 'Failed to load lyrics',
-        variant: 'destructive',
+    setLyricsData(null);
+    const artist = item.artists?.[0]?.name || '';
+    fetch(`/api/lyrics?track=${encodeURIComponent(item.name)}&artist=${encodeURIComponent(artist)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!cancelled) setLyricsData(d ? { plain: d.lyrics, synced: d.synced || null } : null);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoadingLyrics(false);
       });
-    } finally {
-      setLoadingLyrics(false);
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentTrackId]);
+
+  // Which synced line is active for the current playback time (host-driven).
+  const syncedActiveIdx = useMemo(() => {
+    const synced = lyricsData?.synced;
+    if (!synced || synced.length === 0) return -1;
+    let idx = -1;
+    for (let i = 0; i < synced.length; i++) {
+      if (synced[i].time <= elapsed + 0.3) idx = i;
+      else break;
     }
-  };
+    return idx;
+  }, [lyricsData, elapsed]);
+
+  const activeLineRef = useRef<HTMLParagraphElement | null>(null);
+  useEffect(() => {
+    activeLineRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [syncedActiveIdx]);
+
+  const hasLyrics = Boolean(lyricsData && (lyricsData.synced?.length || (lyricsData.plain && lyricsData.plain !== 'Lyrics not found')));
 
   return (
     <div className="min-h-screen app-bg text-foreground">
@@ -922,7 +945,7 @@ export default function Dashboard() {
             <div className="bg-brand-500 p-2 rounded-full shadow-lg shadow-brand-500/20">
               <Music className="w-5 h-5 text-white" />
             </div>
-            <h1 className="text-xl font-bold">TuneQueue</h1>
+            <h1 className="text-xl font-bold">Setlist</h1>
           </div>
 
           <div className="flex items-center space-x-3">
@@ -966,12 +989,17 @@ export default function Dashboard() {
             <CardContent className="p-6">
               <div className="flex flex-col md:flex-row md:items-center gap-6">
                 {/* Album art */}
-                <div className="flex-shrink-0">
+                <div className="flex-shrink-0 relative">
                   {currentlyPlaying && currentlyPlaying.item ? (
                     <img src={currentlyPlaying.item?.album.images[0]?.url} alt={currentlyPlaying.item?.name} className="w-32 h-32 md:w-44 md:h-44 object-cover rounded-2xl art-glow" />
                   ) : (
                     <div className="w-32 h-32 md:w-44 md:h-44 rounded-lg glass-soft flex items-center justify-center">
                       <Music className="w-16 h-16 text-brand-500/50" />
+                    </div>
+                  )}
+                  {isLoadingTrack && (
+                    <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-background/60 backdrop-blur-sm">
+                      <RefreshCw className="w-8 h-8 animate-spin text-brand-500" />
                     </div>
                   )}
                 </div>
@@ -1016,23 +1044,6 @@ export default function Dashboard() {
                         )}
                       </div>
 
-                      {currentlyPlaying && currentlyPlaying.item && (
-                        <div className="flex items-center mt-4 space-x-2">
-                          <Button variant="outline" size="sm" className="bg-brand-500 hover:bg-brand-600 text-white btn-glow" onClick={handleFetchLyrics} disabled={loadingLyrics}>
-                            {loadingLyrics ? (
-                              <span className="flex items-center">
-                                <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
-                                Loading Lyrics...
-                              </span>
-                            ) : (
-                              <span className="flex items-center">
-                                <FileText className="h-5 w-5 mr-2" />
-                                View Lyrics
-                              </span>
-                            )}
-                          </Button>
-                        </div>
-                      )}
                     </div>
                   ) : (
                     <div className="py-4">
@@ -1047,25 +1058,45 @@ export default function Dashboard() {
                   )}
                 </div>
               </div>
-              {showLyrics && currentlyPlaying?.item && (
-                <div className="mt-6 glass-soft p-5 rounded-xl transition-all duration-300 ease-in-out">
-                  <div className="flex items-center justify-between mb-3">
-                    <h3 className="text-lg font-bold text-brand-500">Lyrics</h3>
-                    <Button variant="ghost" size="sm" className="h-8 w-8 rounded-full hover:bg-background/60" onClick={() => setShowLyrics(false)}>
-                      <X className="h-4 w-4" />
-                    </Button>
-                  </div>
-
-                  <div className="max-h-[300px] overflow-y-auto pr-2 custom-scrollbar">
-                    {lyrics ? (
-                      <p className="text-sm text-foreground whitespace-pre-line leading-relaxed">{lyrics}</p>
+              {currentlyPlaying?.item && (loadingLyrics || lyricsData) && (
+                <div className="mt-6 glass-soft rounded-xl overflow-hidden">
+                  <button type="button" onClick={() => setLyricsOpen((o) => !o)} className="flex w-full items-center justify-between px-4 py-2.5 text-sm font-medium">
+                    <span className="flex items-center gap-2 text-brand-500">
+                      <FileText className="h-4 w-4" /> Lyrics
+                    </span>
+                    {loadingLyrics ? (
+                      <RefreshCw className="h-4 w-4 animate-spin text-muted-foreground" />
                     ) : (
-                      <div className="text-center py-8">
-                        <Music className="h-10 w-10 mx-auto mb-2 text-brand-500/30" />
-                        <p className="text-muted-foreground">No lyrics found for this track.</p>
-                      </div>
+                      <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${lyricsOpen ? 'rotate-180' : ''}`} />
                     )}
-                  </div>
+                  </button>
+
+                  {lyricsOpen && (
+                    <div className="max-h-[280px] overflow-y-auto custom-scrollbar px-4 pb-4">
+                      {loadingLyrics ? (
+                        <p className="py-2 text-sm text-muted-foreground">Loading lyrics…</p>
+                      ) : lyricsData?.synced && lyricsData.synced.length > 0 ? (
+                        <div className="space-y-1.5 py-1">
+                          {lyricsData.synced.map((line, i) => (
+                            <p
+                              key={i}
+                              ref={i === syncedActiveIdx ? activeLineRef : null}
+                              className={`text-sm leading-relaxed transition-colors ${i === syncedActiveIdx ? 'font-semibold text-brand-500' : 'text-muted-foreground'}`}
+                            >
+                              {line.text || '♪'}
+                            </p>
+                          ))}
+                        </div>
+                      ) : hasLyrics ? (
+                        <p className="whitespace-pre-line py-1 text-sm leading-relaxed text-foreground">{lyricsData?.plain}</p>
+                      ) : (
+                        <div className="py-6 text-center">
+                          <Music className="mx-auto mb-2 h-8 w-8 text-brand-500/30" />
+                          <p className="text-sm text-muted-foreground">No lyrics found for this track.</p>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </CardContent>
@@ -1236,14 +1267,12 @@ export default function Dashboard() {
               <CardContent className="p-5">
                 <div className="flex items-center justify-between mb-4">
                   <h2 className="text-lg font-bold text-brand-500">Up Next in Queue</h2>
-                  <span className="bg-muted/60 text-foreground text-xs font-medium px-2.5 py-1 rounded-full">{queue.filter((item) => !hasTrackBeenPlayed(item)).length} songs</span>
+                  <span className="bg-muted/60 text-foreground text-xs font-medium px-2.5 py-1 rounded-full">{upNextQueue.length} songs</span>
                 </div>
 
-                {queue.filter((item) => !hasTrackBeenPlayed(item)).length > 0 ? (
+                {upNextQueue.length > 0 ? (
                   <div className="space-y-2 max-h-[400px] overflow-y-auto custom-scrollbar pr-1">
-                    {queue
-                      .filter((item) => !hasTrackBeenPlayed(item))
-                      .map((item, index) => (
+                    {upNextQueue.map((item, index) => (
                         <div key={`${item.id}-${index}`} className="flex items-center space-x-3 p-3 glass-soft rounded-xl hover:bg-muted/50">
                           <div className="flex-shrink-0 w-10 text-xs font-medium text-muted-foreground text-center">{index + 1}</div>
                           <div className="flex-shrink-0">
@@ -1290,16 +1319,16 @@ export default function Dashboard() {
                 )}
 
                 {/* Display of played tracks */}
-                {queue.filter((item) => hasTrackBeenPlayed(item)).length > 0 && (
+                {playedQueue.length > 0 && (
                   <div className="mt-6">
                     <div className="flex items-center mb-3">
                       <h3 className="text-sm font-medium text-muted-foreground">Recently Played</h3>
                       <div className="flex-grow ml-3 h-px bg-muted/40"></div>
                     </div>
                     <div className="space-y-2 max-h-[200px] overflow-y-auto opacity-60">
-                      {queue
-                        .filter((item) => hasTrackBeenPlayed(item))
-                        .slice(0, 5)
+                      {playedQueue
+                        .slice(-5)
+                        .reverse()
                         .map((item, index) => (
                           <div key={`played-${item.id}-${index}`} className="flex items-center space-x-3 p-2 glass-soft rounded-xl">
                             <div className="flex-shrink-0">

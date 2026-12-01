@@ -6,17 +6,17 @@ import './globals.css';
 const description = 'Collaborative music queue for your parties and gatherings. Add songs together and vibe.';
 
 export const metadata: Metadata = {
-  title: 'TuneQueue',
+  title: 'Setlist',
   description,
   openGraph: {
-    title: 'TuneQueue',
+    title: 'Setlist',
     description,
-    siteName: 'TuneQueue',
+    siteName: 'Setlist',
     type: 'website',
   },
   twitter: {
     card: 'summary',
-    title: 'TuneQueue',
+    title: 'Setlist',
     description,
   },
 };

@@ -97,7 +97,7 @@ h3,
   background: rgb(var(--accent-rgb) / 0.6);
 }
 
-/* ===== TuneQueue surfaces (flat, hairline borders — virgian style) ===== */
+/* ===== Setlist surfaces (flat, hairline borders — virgian style) ===== */
 .app-bg {
   background: hsl(var(--background));
 }

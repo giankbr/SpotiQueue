@@ -19,7 +19,7 @@ export default function Home() {
 
           {/* Title & Description */}
           <div className="text-center mb-8">
-            <h1 className="text-4xl font-bold mb-3">TuneQueue</h1>
+            <h1 className="text-4xl font-bold mb-3">Setlist</h1>
             <p className="text-lg text-muted-foreground">Collaborative music queue for your parties and gatherings</p>
           </div>
 

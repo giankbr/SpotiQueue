@@ -22,7 +22,7 @@ function JoinPageSkeleton() {
               <Users className="w-8 h-8 text-white" />
             </div>
           </div>
-          <CardTitle className="text-2xl text-center text-foreground">Join a TuneQueue Session</CardTitle>
+          <CardTitle className="text-2xl text-center text-foreground">Join a Setlist Session</CardTitle>
           <CardDescription className="text-center text-muted-foreground">Loading...</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4 py-8">
@@ -105,7 +105,7 @@ function JoinPageContent() {
               <Users className="w-8 h-8 text-white" />
             </div>
           </div>
-          <CardTitle className="text-2xl text-center text-foreground">Join a TuneQueue Session</CardTitle>
+          <CardTitle className="text-2xl text-center text-foreground">Join a Setlist Session</CardTitle>
           <CardDescription className="text-center text-muted-foreground">Enter the session code and your name to join</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

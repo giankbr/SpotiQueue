@@ -1,4 +1,4 @@
-import { fetchLyrics } from '@/lib/lyrics';
+import { fetchLyricsData } from '@/lib/lyrics';
 import { NextRequest, NextResponse } from 'next/server';
 
 export async function GET(req: NextRequest) {
@@ -11,9 +11,9 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Track name and artist name are required' }, { status: 400 });
     }
 
-    const lyrics = await fetchLyrics(trackName, artistName);
+    const { lyrics, synced } = await fetchLyricsData(trackName, artistName);
 
-    return NextResponse.json({ lyrics });
+    return NextResponse.json({ lyrics, synced });
   } catch (error) {
     console.error('Error fetching lyrics:', error);
     return NextResponse.json({ error: 'Failed to fetch lyrics' }, { status: 500 });

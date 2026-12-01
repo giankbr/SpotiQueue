@@ -92,7 +92,7 @@ export default function HostPage() {
               <Music className="w-8 h-8 text-white" />
             </div>
           </div>
-          <CardTitle className="text-2xl text-center text-foreground">Host a TuneQueue Session</CardTitle>
+          <CardTitle className="text-2xl text-center text-foreground">Host a Setlist Session</CardTitle>
           <CardDescription className="text-center text-muted-foreground">Start a collaborative queue. Music plays in this browser tab.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
