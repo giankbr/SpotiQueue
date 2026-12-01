@@ -2,74 +2,82 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ===== Design tokens (ported from virgian.tech) ===== */
 :root {
   --background: 0 0% 100%;
-  --foreground: 0 0% 3.9%;
-  --card: 0 0% 100%;
-  --card-foreground: 0 0% 3.9%;
+  --foreground: 0 0% 4%;
+  --card: 0 0% 96%;
+  --card-foreground: 0 0% 4%;
   --popover: 0 0% 100%;
-  --popover-foreground: 0 0% 3.9%;
+  --popover-foreground: 0 0% 4%;
   --primary: 223 92% 57%;
-  --primary-foreground: 355.7 100% 97.3%;
-  --secondary: 0 0% 96.1%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 0 0% 96%;
   --secondary-foreground: 0 0% 9%;
-  --muted: 0 0% 96.1%;
-  --muted-foreground: 0 0% 45.1%;
-  --accent: 0 0% 96.1%;
+  --muted: 0 0% 96%;
+  --muted-foreground: 0 0% 40%;
+  --accent: 0 0% 96%;
   --accent-foreground: 0 0% 9%;
-  --destructive: 0 84.2% 60.2%;
-  --destructive-foreground: 0 0% 98%;
-  --border: 0 0% 89.8%;
-  --input: 0 0% 89.8%;
+  --destructive: 0 72% 51%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 0 0% 90%;
+  --input: 0 0% 90%;
   --ring: 223 92% 57%;
-  --radius: 0.85rem;
+  --radius: 0.9rem;
+
+  --accent-rgb: 47 103 246;
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .dark {
-  --background: 0 0% 3.9%;
+  --background: 0 0% 4%;
   --foreground: 0 0% 98%;
-  --card: 0 0% 3.9%;
+  --card: 0 0% 9%;
   --card-foreground: 0 0% 98%;
-  --popover: 0 0% 3.9%;
+  --popover: 0 0% 9%;
   --popover-foreground: 0 0% 98%;
   --primary: 223 92% 60%;
-  --primary-foreground: 144.9 80.4% 10%;
-  --secondary: 0 0% 14.9%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 0 0% 15%;
   --secondary-foreground: 0 0% 98%;
-  --muted: 0 0% 14.9%;
-  --muted-foreground: 0 0% 63.9%;
-  --accent: 0 0% 14.9%;
+  --muted: 0 0% 15%;
+  --muted-foreground: 0 0% 64%;
+  --accent: 0 0% 15%;
   --accent-foreground: 0 0% 98%;
-  --destructive: 0 62.8% 30.6%;
+  --destructive: 0 62% 31%;
   --destructive-foreground: 0 0% 98%;
-  --border: 0 0% 14.9%;
-  --input: 0 0% 14.9%;
-  --ring: 223 92% 57%;
+  --border: 0 0% 16%;
+  --input: 0 0% 16%;
+  --ring: 223 92% 60%;
 }
 
 body {
   @apply bg-background text-foreground;
-  font-family: var(--font-inter), system-ui, sans-serif;
+  font-family: 'Satoshi', Inter, system-ui, sans-serif;
+  letter-spacing: -0.005em;
+  text-rendering: optimizeLegibility;
+  transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
 }
 
 h1,
 h2,
 h3,
 .font-display {
-  font-family: var(--font-instrument-serif), Georgia, serif;
-  font-weight: 400;
-  letter-spacing: 0.01em;
+  font-family: 'Satoshi', Inter, system-ui, sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+::selection {
+  background: rgb(var(--accent-rgb) / 0.18);
+  color: hsl(var(--foreground));
 }
 
 [toast-close] {
-  background-color: rgba(255, 255, 255, 0.1);
   opacity: 1 !important;
 }
 
-[toast-close]:hover {
-  background-color: rgba(255, 255, 255, 0.2);
-}
-
+/* Scrollbars */
 .custom-scrollbar::-webkit-scrollbar,
 .scroll-area::-webkit-scrollbar {
   width: 6px;
@@ -81,63 +89,58 @@ h3,
 }
 .custom-scrollbar::-webkit-scrollbar-thumb,
 .scroll-area::-webkit-scrollbar-thumb {
-  background: rgba(47, 103, 246, 0.45);
+  background: rgb(var(--accent-rgb) / 0.4);
   border-radius: 10px;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb:hover,
 .scroll-area::-webkit-scrollbar-thumb:hover {
-  background: rgba(47, 103, 246, 0.7);
+  background: rgb(var(--accent-rgb) / 0.6);
 }
 
-/* ===== TuneQueue design system ===== */
-
-/* Layered app background: soft blue glows over a deep navy-to-black gradient */
+/* ===== TuneQueue surfaces (flat, hairline borders — virgian style) ===== */
 .app-bg {
-  position: relative;
-  background:
-    radial-gradient(1100px 560px at 12% -8%, rgba(47, 103, 246, 0.22), transparent 60%),
-    radial-gradient(900px 520px at 100% 0%, rgba(47, 103, 246, 0.1), transparent 55%),
-    linear-gradient(180deg, #0a0e1f 0%, #070912 55%, #000000 100%);
-  background-attachment: fixed;
+  background: hsl(var(--background));
 }
 
-/* Frosted-glass cards */
 .glass-card {
-  background: rgba(255, 255, 255, 0.035);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.4);
+  background: hsl(var(--card));
+  border: 1px solid hsl(var(--border));
 }
 
-/* Lighter inset surface for list rows */
 .glass-soft {
-  background: rgba(255, 255, 255, 0.025);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+  background: color-mix(in srgb, hsl(var(--card)) 55%, transparent);
+  border: 1px solid hsl(var(--border));
+  transition: background-color 0.2s var(--ease-spring), border-color 0.2s var(--ease-spring), transform 0.2s var(--ease-spring);
 }
 .glass-soft:hover {
-  background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(47, 103, 246, 0.35);
+  border-color: rgb(var(--accent-rgb) / 0.4);
+  background: color-mix(in srgb, hsl(var(--card)) 80%, transparent);
 }
 
-/* Glow for primary call-to-action buttons */
 .btn-glow {
-  box-shadow: 0 8px 22px -6px rgba(47, 103, 246, 0.55);
+  box-shadow: 0 10px 24px -10px rgb(var(--accent-rgb) / 0.5);
+  transition: transform 0.2s var(--ease-spring), box-shadow 0.2s var(--ease-spring), background-color 0.18s ease;
+}
+.btn-glow:hover {
+  transform: translateY(-1px);
 }
 
-/* Album-art glow on the Now Playing hero */
 .art-glow {
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 18px 48px -12px rgba(47, 103, 246, 0.5);
+  box-shadow: 0 0 0 1px hsl(var(--border)), 0 18px 48px -14px rgb(var(--accent-rgb) / 0.4);
 }
 
 .eq-bar {
   width: 3px;
   border-radius: 2px;
-  background: #2f67f6;
+  background: hsl(var(--primary));
   animation: eq 1s ease-in-out infinite;
 }
 @keyframes eq {
-  0%, 100% { height: 6px; }
-  50% { height: 18px; }
+  0%,
+  100% {
+    height: 6px;
+  }
+  50% {
+    height: 18px;
+  }
 }

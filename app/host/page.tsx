@@ -1,6 +1,7 @@
 'use client';
 
 import { Button } from '@/components/ui/button';
+import { ThemeToggle } from '@/components/theme-toggle';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -83,31 +84,32 @@ export default function HostPage() {
 
   return (
     <div className="flex items-center justify-center min-h-screen app-bg p-4">
+      <div className="fixed top-4 right-4 z-20"><ThemeToggle /></div>
       <Card className="w-full max-w-md glass-card">
         <CardHeader>
           <div className="flex items-center justify-center mb-4">
             <div className="bg-brand-500 p-3 rounded-full">
-              <Music className="w-8 h-8 text-black" />
+              <Music className="w-8 h-8 text-white" />
             </div>
           </div>
-          <CardTitle className="text-2xl text-center text-white">Host a TuneQueue Session</CardTitle>
-          <CardDescription className="text-center text-gray-400">Start a collaborative queue. Music plays in this browser tab.</CardDescription>
+          <CardTitle className="text-2xl text-center text-foreground">Host a TuneQueue Session</CardTitle>
+          <CardDescription className="text-center text-muted-foreground">Start a collaborative queue. Music plays in this browser tab.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="session-name" className="text-white">
+            <Label htmlFor="session-name" className="text-foreground">
               Session Name
             </Label>
-            <Input id="session-name" placeholder="My Awesome Party" value={sessionName} onChange={(e) => setSessionName(e.target.value)} className="glass-card text-white" />
+            <Input id="session-name" placeholder="My Awesome Party" value={sessionName} onChange={(e) => setSessionName(e.target.value)} className="glass-card text-foreground" />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="host-name" className="text-white">
+            <Label htmlFor="host-name" className="text-foreground">
               Your Name
             </Label>
-            <Input id="host-name" placeholder="Host name" value={hostName} onChange={(e) => setHostName(e.target.value)} className="glass-card text-white" />
+            <Input id="host-name" placeholder="Host name" value={hostName} onChange={(e) => setHostName(e.target.value)} className="glass-card text-foreground" />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="session-code" className="text-white">
+            <Label htmlFor="session-code" className="text-foreground">
               Session Code
             </Label>
             <Input
@@ -115,9 +117,9 @@ export default function HostPage() {
               placeholder="Create a simple code (e.g. PARTY123)"
               value={sessionCode}
               onChange={(e) => setSessionCode(e.target.value)}
-              className="glass-card text-white"
+              className="glass-card text-foreground"
             />
-            <p className="text-sm text-gray-400">Create a simple code that's easy for your friends to type in.</p>
+            <p className="text-sm text-muted-foreground">Create a simple code that's easy for your friends to type in.</p>
           </div>
         </CardContent>
         <CardFooter>

@@ -52,7 +52,8 @@ export async function fetchLyrics(trackName: string, artistName: string): Promis
 
   for (const attempt of attempts) {
     try {
-      const lyrics = await attempt();
+      const raw = await attempt();
+      const lyrics = raw ? stripJunk(raw) : '';
       if (lyrics && lyrics.trim()) return lyrics;
     } catch {
       // try the next source

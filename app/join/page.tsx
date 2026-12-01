@@ -1,6 +1,7 @@
 'use client';
 
 import { Button } from '@/components/ui/button';
+import { ThemeToggle } from '@/components/theme-toggle';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -13,15 +14,16 @@ import { Suspense, useEffect, useState } from 'react';
 function JoinPageSkeleton() {
   return (
     <div className="flex items-center justify-center min-h-screen app-bg p-4">
+      <div className="fixed top-4 right-4 z-20"><ThemeToggle /></div>
       <Card className="w-full max-w-md glass-card">
         <CardHeader>
           <div className="flex items-center justify-center mb-4">
             <div className="bg-brand-500 p-3 rounded-full">
-              <Users className="w-8 h-8 text-black" />
+              <Users className="w-8 h-8 text-white" />
             </div>
           </div>
-          <CardTitle className="text-2xl text-center text-white">Join a TuneQueue Session</CardTitle>
-          <CardDescription className="text-center text-gray-400">Loading...</CardDescription>
+          <CardTitle className="text-2xl text-center text-foreground">Join a TuneQueue Session</CardTitle>
+          <CardDescription className="text-center text-muted-foreground">Loading...</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4 py-8">
           <div className="flex justify-center">
@@ -95,19 +97,20 @@ function JoinPageContent() {
 
   return (
     <div className="flex items-center justify-center min-h-screen app-bg p-4">
+      <div className="fixed top-4 right-4 z-20"><ThemeToggle /></div>
       <Card className="w-full max-w-md glass-card">
         <CardHeader>
           <div className="flex items-center justify-center mb-4">
             <div className="bg-brand-500 p-3 rounded-full">
-              <Users className="w-8 h-8 text-black" />
+              <Users className="w-8 h-8 text-white" />
             </div>
           </div>
-          <CardTitle className="text-2xl text-center text-white">Join a TuneQueue Session</CardTitle>
-          <CardDescription className="text-center text-gray-400">Enter the session code and your name to join</CardDescription>
+          <CardTitle className="text-2xl text-center text-foreground">Join a TuneQueue Session</CardTitle>
+          <CardDescription className="text-center text-muted-foreground">Enter the session code and your name to join</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="session-code" className="text-white">
+            <Label htmlFor="session-code" className="text-foreground">
               Session Code
             </Label>
             <Input
@@ -115,12 +118,12 @@ function JoinPageContent() {
               placeholder="Enter code"
               value={sessionCode}
               onChange={(e) => setSessionCode(e.target.value.toUpperCase())}
-              className="glass-card text-white text-center text-xl tracking-wider font-medium"
+              className="glass-card text-foreground text-center text-xl tracking-wider font-medium"
             />
             {codeFromURL && <p className="text-xs text-brand-400 mt-1">Code auto-filled from shared link</p>}
           </div>
           <div className="space-y-2">
-            <Label htmlFor="username" className="text-white">
+            <Label htmlFor="username" className="text-foreground">
               Your Name
             </Label>
             <Input
@@ -128,7 +131,7 @@ function JoinPageContent() {
               placeholder="How others will see you"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              className="glass-card text-white"
+              className="glass-card text-foreground"
               autoFocus={!!codeFromURL} // Auto focus name field if code was provided
             />
           </div>
