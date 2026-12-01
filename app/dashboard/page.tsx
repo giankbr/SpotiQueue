@@ -4,6 +4,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
 import { toast } from '@/components/ui/use-toast';
 import { supabaseClient } from '@/lib/supabase-client';
 import { Clock, FileText, Music, Pause, Play, Plus, RefreshCw, Search, Share2, SkipForward, Users, X } from 'lucide-react';
@@ -56,6 +57,7 @@ const itemKey = (item: QueueItem) => `${item.id}-${item.addedAt}`;
 // Music provider: 'youtube' (default) or 'apple'. Set NEXT_PUBLIC_MUSIC_PROVIDER=apple to use Apple Music.
 const MUSIC_PROVIDER = process.env.NEXT_PUBLIC_MUSIC_PROVIDER === 'apple' ? 'apple' : 'youtube';
 const SEARCH_ENDPOINT = MUSIC_PROVIDER === 'apple' ? '/api/apple-music/search' : '/api/youtube/search';
+const RANDOM_ENDPOINT = MUSIC_PROVIDER === 'apple' ? '/api/apple-music/random' : '/api/youtube/random';
 
 // Read a JSON response safely. If the server returned an HTML error page
 // (e.g. a 500 because env vars are missing), give a clear message instead of
@@ -101,6 +103,7 @@ export default function Dashboard() {
   const [loadingLyrics, setLoadingLyrics] = useState(false);
   const [playerReady, setPlayerReady] = useState(false);
   const [apiReady, setApiReady] = useState(false);
+  const [autoplay, setAutoplay] = useState(true);
 
   // Refs used by the YouTube player event callbacks (stable across renders).
   const playerRef = useRef<any>(null);
@@ -110,6 +113,8 @@ export default function Dashboard() {
   const currentKeyRef = useRef<string | null>(null);
   const currentNpRef = useRef<any>(null);
   const lastAdvanceRef = useRef(0);
+  const autoplayRef = useRef(true);
+  const playbackHistoryRef = useRef<string[]>([]);
   const sessionIdRef = useRef<string | null>(null);
   const userIdRef = useRef<string | null>(null);
 
@@ -123,6 +128,12 @@ export default function Dashboard() {
   useEffect(() => {
     userIdRef.current = userId;
   }, [userId]);
+  useEffect(() => {
+    autoplayRef.current = autoplay;
+  }, [autoplay]);
+  useEffect(() => {
+    playbackHistoryRef.current = playbackHistory;
+  }, [playbackHistory]);
 
   // Get session info from URL params.
   useEffect(() => {
@@ -157,42 +168,75 @@ export default function Dashboard() {
   }, []);
 
   // Host: load and play the next unplayed track in the queue.
+  // Start playing a specific track on the host's player.
+  const startPlayback = useCallback(
+    (item: QueueItem) => {
+      if (!playerRef.current) return;
+
+      lastAdvanceRef.current = Date.now();
+      playedKeysRef.current.add(itemKey(item));
+      currentKeyRef.current = itemKey(item);
+
+      try {
+        if (MUSIC_PROVIDER === 'apple') {
+          // playerRef holds the MusicKit instance.
+          playerRef.current
+            .setQueue({ song: item.id })
+            .then(() => playerRef.current.play())
+            .catch((err: any) => console.error('Error playing Apple Music track:', err));
+        } else {
+          playerRef.current.loadVideoById(item.id);
+        }
+      } catch (err) {
+        console.error('Error loading track:', err);
+      }
+
+      const np = buildNowPlaying(item, true);
+      currentNpRef.current = np;
+      setCurrentlyPlaying(np);
+      setIsPlaying(true);
+      setPlaybackHistory((prev) => (prev.includes(item.id) ? prev : [...prev, item.id]));
+      pushNowPlaying(np);
+    },
+    [pushNowPlaying]
+  );
+
+  // Autoplay: when the queue runs out, pick a popular track and keep the music going.
+  const playRandom = useCallback(async () => {
+    try {
+      const res = await fetch(RANDOM_ENDPOINT);
+      const data = await res.json();
+      const tracks: Track[] = data.tracks || [];
+      if (!tracks.length) return;
+
+      // Prefer tracks we haven't played yet this session.
+      const fresh = tracks.filter((t) => !playbackHistoryRef.current.includes(t.id));
+      const pool = fresh.length ? fresh : tracks;
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+
+      startPlayback({ ...pick, addedBy: 'autoplay', addedAt: Date.now() });
+    } catch (err) {
+      console.error('Autoplay error:', err);
+    }
+  }, [startPlayback]);
+
   const playNext = useCallback(() => {
     const q = queueRef.current;
-    if (!q.length || !playerRef.current) return;
+    if (!playerRef.current) return;
 
     // Advance by position relative to the current track (robust against
     // duplicate ids and spurious player "ended" events).
     const curIdx = currentKeyRef.current ? q.findIndex((item) => itemKey(item) === currentKeyRef.current) : -1;
     const next = q[curIdx + 1];
 
-    if (!next) return; // reached the end of the queue — keep the current track
-
-    lastAdvanceRef.current = Date.now();
-    playedKeysRef.current.add(itemKey(next));
-    currentKeyRef.current = itemKey(next);
-
-    try {
-      if (MUSIC_PROVIDER === 'apple') {
-        // playerRef holds the MusicKit instance.
-        playerRef.current
-          .setQueue({ song: next.id })
-          .then(() => playerRef.current.play())
-          .catch((err: any) => console.error('Error playing Apple Music track:', err));
-      } else {
-        playerRef.current.loadVideoById(next.id);
-      }
-    } catch (err) {
-      console.error('Error loading track:', err);
+    if (!next) {
+      // End of queue: keep the music going with a random pick when autoplay is on.
+      if (autoplayRef.current) playRandom();
+      return;
     }
 
-    const np = buildNowPlaying(next, true);
-    currentNpRef.current = np;
-    setCurrentlyPlaying(np);
-    setIsPlaying(true);
-    setPlaybackHistory((prev) => (prev.includes(next.id) ? prev : [...prev, next.id]));
-    pushNowPlaying(np);
-  }, [pushNowPlaying]);
+    startPlayback(next);
+  }, [startPlayback, playRandom]);
 
   // Host: load the YouTube IFrame API script.
   useEffect(() => {
@@ -1022,6 +1066,13 @@ export default function Dashboard() {
                     <span className="text-sm text-gray-400">Your role:</span>
                     <span className={`font-medium ${isHost ? 'text-brand-500' : 'text-gray-300'}`}>{isHost ? 'Host' : 'Guest'}</span>
                   </div>
+
+                  {isHost && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-gray-400">Autoplay when empty:</span>
+                      <Switch checked={autoplay} onCheckedChange={setAutoplay} />
+                    </div>
+                  )}
                 </div>
 
                 <div className="mt-5">

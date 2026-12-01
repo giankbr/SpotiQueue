@@ -22,6 +22,33 @@ function parseISODuration(iso: string): number {
   return (h * 3600 + min * 60 + s) * 1000;
 }
 
+// Popular music videos, used for autoplay when the queue runs out.
+export async function getRandomTracks(): Promise<YouTubeTrack[]> {
+  const key = process.env.YOUTUBE_API_KEY;
+  if (!key) throw new Error('YOUTUBE_API_KEY not configured');
+
+  const url = `${BASE}/videos?part=snippet,contentDetails&chart=mostPopular&videoCategoryId=10&maxResults=25&regionCode=US&key=${key}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`YouTube API error: ${res.status}`);
+  const data = await res.json();
+
+  return (data.items || [])
+    .filter((it: any) => it.id)
+    .map((it: any): YouTubeTrack => {
+      const sn = it.snippet || {};
+      const thumb = sn.thumbnails?.high?.url || sn.thumbnails?.medium?.url || sn.thumbnails?.default?.url || '';
+      return {
+        id: it.id,
+        uri: it.id,
+        name: sn.title || 'Unknown',
+        artists: sn.channelTitle || 'Unknown',
+        album: '',
+        albumArt: thumb,
+        duration: parseISODuration(it.contentDetails?.duration || ''),
+      };
+    });
+}
+
 export async function searchTracks(query: string): Promise<YouTubeTrack[]> {
   const key = process.env.YOUTUBE_API_KEY;
   if (!key) throw new Error('YOUTUBE_API_KEY not configured');

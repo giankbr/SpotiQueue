@@ -71,6 +71,36 @@ export type AppleMusicTrack = {
   duration: number; // ms
 };
 
+function mapSong(song: any): AppleMusicTrack {
+  const attr = song.attributes || {};
+  const artworkTemplate: string = attr.artwork?.url || '';
+  const albumArt = artworkTemplate ? artworkTemplate.replace('{w}', '300').replace('{h}', '300') : '';
+  return {
+    id: song.id,
+    uri: song.id,
+    name: attr.name || 'Unknown',
+    artists: attr.artistName || 'Unknown',
+    album: attr.albumName || '',
+    albumArt,
+    duration: attr.durationInMillis || 0,
+  };
+}
+
+// Popular chart songs, used for autoplay when the queue runs out.
+export async function getRandomTracks(): Promise<AppleMusicTrack[]> {
+  const token = generateDeveloperToken();
+  const storefront = process.env.APPLE_MUSIC_STOREFRONT || 'us';
+
+  const url = `https://api.music.apple.com/v1/catalog/${storefront}/charts?types=songs&limit=25`;
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+
+  if (!res.ok) throw new Error(`Apple Music API error: ${res.status}`);
+
+  const data = await res.json();
+  const songs = data?.results?.songs?.[0]?.data || [];
+  return songs.map(mapSong);
+}
+
 export async function searchTracks(query: string): Promise<AppleMusicTrack[]> {
   if (!query) return [];
 
@@ -89,18 +119,5 @@ export async function searchTracks(query: string): Promise<AppleMusicTrack[]> {
   const data = await res.json();
   const songs = data?.results?.songs?.data || [];
 
-  return songs.map((song: any): AppleMusicTrack => {
-    const attr = song.attributes || {};
-    const artworkTemplate: string = attr.artwork?.url || '';
-    const albumArt = artworkTemplate ? artworkTemplate.replace('{w}', '300').replace('{h}', '300') : '';
-    return {
-      id: song.id,
-      uri: song.id,
-      name: attr.name || 'Unknown',
-      artists: attr.artistName || 'Unknown',
-      album: attr.albumName || '',
-      albumArt,
-      duration: attr.durationInMillis || 0,
-    };
-  });
+  return songs.map(mapSong);
 }
