@@ -103,7 +103,6 @@ export default function Dashboard() {
   const [playedKeys, setPlayedKeys] = useState<string[]>([]);
   const [currentItemKey, setCurrentItemKey] = useState<string | null>(null);
   const [isLoadingTrack, setIsLoadingTrack] = useState(false);
-  const [addingTrackId, setAddingTrackId] = useState<string | null>(null);
   const [lyricsData, setLyricsData] = useState<{ plain: string; synced: { time: number; text: string }[] | null } | null>(null);
   const [lyricsOpen, setLyricsOpen] = useState(true);
   const [loadingLyrics, setLoadingLyrics] = useState(false);
@@ -763,8 +762,11 @@ export default function Dashboard() {
       return;
     }
 
-    if (addingTrackId) return; // ignore rapid double-clicks while one is in flight
-    setAddingTrackId(track.id);
+    // Optimistic + instant: append right away. The realtime subscription
+    // reloads the queue (a full replace), which reconciles this entry with the
+    // DB row — so there is no lingering duplicate and no waiting on the network.
+    const optimistic: QueueItem = { ...track, addedBy: userId, addedAt: Date.now() };
+    setQueue((prev) => [...prev, optimistic]);
 
     try {
       const response = await fetch('/api/queue/add', {
@@ -786,24 +788,15 @@ export default function Dashboard() {
       });
 
       await parseJsonResponse(response, 'Failed to add track to queue');
-
-      // Reload from the DB instead of appending optimistically — the realtime
-      // subscription also reloads, so both converge to one copy (no duplicates).
-      await refreshQueue(sessionId);
-
-      toast({
-        title: 'Added to Queue',
-        description: `"${track.name}" has been added to the queue.`,
-      });
     } catch (error) {
       console.error('Error adding to queue:', error);
+      // Revert the optimistic entry on failure.
+      setQueue((prev) => prev.filter((q) => !(q.id === optimistic.id && q.addedAt === optimistic.addedAt)));
       toast({
         title: 'Queue Error',
         description: 'Failed to add track to queue.',
         variant: 'destructive',
       });
-    } finally {
-      setAddingTrackId(null);
     }
   };
 
@@ -1269,8 +1262,8 @@ export default function Dashboard() {
                         </div>
                         <div className="flex items-center space-x-3">
                           {track.duration > 0 && <span className="text-sm text-muted-foreground">{formatDuration(track.duration)}</span>}
-                          <Button size="sm" className="bg-brand-500 hover:bg-brand-600 text-white btn-glow" onClick={() => handleAddToQueue(track)} disabled={addingTrackId !== null}>
-                            {addingTrackId === track.id ? <RefreshCw className="h-5 w-5 animate-spin" /> : <Plus className="h-5 w-5" />}
+                          <Button size="sm" className="bg-brand-500 hover:bg-brand-600 text-white btn-glow" onClick={() => handleAddToQueue(track)}>
+                            <Plus className="h-5 w-5" />
                           </Button>
                         </div>
                       </div>
