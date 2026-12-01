@@ -57,6 +57,27 @@ const itemKey = (item: QueueItem) => `${item.id}-${item.addedAt}`;
 const MUSIC_PROVIDER = process.env.NEXT_PUBLIC_MUSIC_PROVIDER === 'apple' ? 'apple' : 'youtube';
 const SEARCH_ENDPOINT = MUSIC_PROVIDER === 'apple' ? '/api/apple-music/search' : '/api/youtube/search';
 
+// Read a JSON response safely. If the server returned an HTML error page
+// (e.g. a 500 because env vars are missing), give a clear message instead of
+// a raw "Unexpected token '<'" JSON parse error.
+async function parseJsonResponse(response: Response, fallback: string): Promise<any> {
+  if (!response.ok) {
+    let message = `${fallback} (${response.status})`;
+    try {
+      const data = await response.json();
+      if (data?.error) message = data.error;
+    } catch {
+      // not JSON — keep the fallback message
+    }
+    throw new Error(message);
+  }
+  try {
+    return await response.json();
+  } catch {
+    throw new Error(fallback);
+  }
+}
+
 export default function Dashboard() {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -269,7 +290,7 @@ export default function Dashboard() {
       const MusicKit = (window as any).MusicKit;
       const music = await MusicKit.configure({
         developerToken: token,
-        app: { name: 'SpotiQueue', build: '1.0.0' },
+        app: { name: 'TuneQueue', build: '1.0.0' },
       });
 
       if (cancelled) return;
@@ -548,12 +569,7 @@ export default function Dashboard() {
     setIsSearching(true);
     try {
       const response = await fetch(`${SEARCH_ENDPOINT}?q=${encodeURIComponent(searchQuery)}`);
-
-      if (!response.ok) {
-        throw new Error(`Search failed: ${response.status}`);
-      }
-
-      const data = await response.json();
+      const data = await parseJsonResponse(response, 'Search failed');
       setSearchResults(data.tracks || []);
     } catch (error) {
       console.error('Error searching tracks:', error);
@@ -597,9 +613,7 @@ export default function Dashboard() {
         }),
       });
 
-      if (!response.ok) {
-        throw new Error('Failed to add track to queue');
-      }
+      await parseJsonResponse(response, 'Failed to add track to queue');
 
       const queuedTrack: QueueItem = {
         ...track,
@@ -646,11 +660,7 @@ export default function Dashboard() {
         }),
       });
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to remove track');
-      }
+      await parseJsonResponse(response, 'Failed to remove track');
 
       setQueue((prevQueue) => {
         return prevQueue.filter((qItem) => !(qItem.id === item.id && qItem.addedBy === item.addedBy && qItem.addedAt === item.addedAt));
@@ -779,15 +789,15 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-green-900 to-black text-white">
+    <div className="min-h-screen bg-gradient-to-b from-brand-900 to-black text-white">
       {/* Header */}
       <header className="bg-black/50 border-b border-white/5 px-4 py-3 sticky top-0 z-10">
         <div className="max-w-7xl mx-auto flex justify-between items-center">
           <div className="flex items-center space-x-3">
-            <div className="bg-green-500 p-2 rounded-full shadow-lg shadow-green-500/20">
+            <div className="bg-brand-500 p-2 rounded-full shadow-lg shadow-brand-500/20">
               <Music className="w-5 h-5 text-black" />
             </div>
-            <h1 className="text-xl font-bold">SpotiQueue</h1>
+            <h1 className="text-xl font-bold">TuneQueue</h1>
           </div>
 
           <div className="flex items-center space-x-3">
@@ -797,7 +807,7 @@ export default function Dashboard() {
               </span>
             </div>
             <Avatar className="border-2 border-white/10">
-              <AvatarFallback className="bg-green-800 text-white">{(userName?.charAt(0) || 'G').toUpperCase()}</AvatarFallback>
+              <AvatarFallback className="bg-brand-800 text-white">{(userName?.charAt(0) || 'G').toUpperCase()}</AvatarFallback>
             </Avatar>
           </div>
         </div>
@@ -809,7 +819,7 @@ export default function Dashboard() {
           <section className="mb-6">
             <Card className="bg-black/30 border-white/5 overflow-hidden">
               <CardContent className="p-4">
-                <h2 className="text-lg font-bold mb-3 text-green-500">Player</h2>
+                <h2 className="text-lg font-bold mb-3 text-brand-500">Player</h2>
                 <div className="relative w-full overflow-hidden rounded-lg bg-black" style={{ aspectRatio: '16 / 9' }}>
                   <div id="yt-player" className="absolute inset-0 h-full w-full" />
                   {!playerReady && (
@@ -835,14 +845,14 @@ export default function Dashboard() {
                     <img src={currentlyPlaying.item?.album.images[0]?.url} alt={currentlyPlaying.item?.name} className="w-32 h-32 md:w-44 md:h-44 object-cover rounded-lg shadow-lg" />
                   ) : (
                     <div className="w-32 h-32 md:w-44 md:h-44 rounded-lg bg-black/50 border border-white/5 flex items-center justify-center">
-                      <Music className="w-16 h-16 text-green-500/50" />
+                      <Music className="w-16 h-16 text-brand-500/50" />
                     </div>
                   )}
                 </div>
 
                 {/* Track info */}
                 <div className="flex-grow">
-                  <h2 className="text-xl font-bold mb-1 text-green-500">Now Playing</h2>
+                  <h2 className="text-xl font-bold mb-1 text-brand-500">Now Playing</h2>
 
                   {currentlyPlaying && currentlyPlaying.item ? (
                     <div className="space-y-2">
@@ -852,11 +862,11 @@ export default function Dashboard() {
                       <div className="mt-4 flex items-center gap-3">
                         {isHost && (
                           <div className="flex items-center space-x-2">
-                            <Button variant="outline" size="icon" className="rounded-full border-green-500 bg-black/30 hover:bg-green-500/10 h-12 w-12" onClick={handlePlayPause}>
-                              {isPlaying ? <Pause className="h-6 w-6 text-green-500" /> : <Play className="h-6 w-6 text-green-500" />}
+                            <Button variant="outline" size="icon" className="rounded-full border-brand-500 bg-black/30 hover:bg-brand-500/10 h-12 w-12" onClick={handlePlayPause}>
+                              {isPlaying ? <Pause className="h-6 w-6 text-brand-500" /> : <Play className="h-6 w-6 text-brand-500" />}
                             </Button>
-                            <Button variant="outline" size="icon" className="rounded-full border-green-500 bg-black/30 hover:bg-green-500/10 h-12 w-12" onClick={handleSkip}>
-                              <SkipForward className="h-6 w-6 text-green-500" />
+                            <Button variant="outline" size="icon" className="rounded-full border-brand-500 bg-black/30 hover:bg-brand-500/10 h-12 w-12" onClick={handleSkip}>
+                              <SkipForward className="h-6 w-6 text-brand-500" />
                             </Button>
                           </div>
                         )}
@@ -864,7 +874,7 @@ export default function Dashboard() {
 
                       {currentlyPlaying && currentlyPlaying.item && (
                         <div className="flex items-center mt-4 space-x-2">
-                          <Button variant="outline" size="sm" className="bg-green-500 hover:bg-green-600 text-black" onClick={handleFetchLyrics} disabled={loadingLyrics}>
+                          <Button variant="outline" size="sm" className="bg-brand-500 hover:bg-brand-600 text-white" onClick={handleFetchLyrics} disabled={loadingLyrics}>
                             {loadingLyrics ? (
                               <span className="flex items-center">
                                 <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
@@ -885,7 +895,7 @@ export default function Dashboard() {
                       <h3 className="text-2xl font-bold text-white mb-2">Nothing playing yet</h3>
                       <p className="text-gray-300">{isHost ? 'Add songs to the queue and press play to start.' : 'Waiting for the host to start the music.'}</p>
                       {isHost && (
-                        <Button className="mt-4 bg-green-500 hover:bg-green-600 text-black" onClick={handlePlayPause} disabled={!playerReady || !hasUnplayedTracks}>
+                        <Button className="mt-4 bg-brand-500 hover:bg-brand-600 text-white" onClick={handlePlayPause} disabled={!playerReady || !hasUnplayedTracks}>
                           <Play className="h-5 w-5 mr-2" /> Start Playing
                         </Button>
                       )}
@@ -896,7 +906,7 @@ export default function Dashboard() {
               {showLyrics && currentlyPlaying?.item && (
                 <div className="mt-6 bg-black/50 p-5 rounded-lg border border-white/10 transition-all duration-300 ease-in-out">
                   <div className="flex items-center justify-between mb-3">
-                    <h3 className="text-lg font-bold text-green-500">Lyrics</h3>
+                    <h3 className="text-lg font-bold text-brand-500">Lyrics</h3>
                     <Button variant="ghost" size="sm" className="h-8 w-8 rounded-full hover:bg-black/50" onClick={() => setShowLyrics(false)}>
                       <X className="h-4 w-4" />
                     </Button>
@@ -907,7 +917,7 @@ export default function Dashboard() {
                       <p className="text-sm text-gray-200 whitespace-pre-line leading-relaxed">{lyrics}</p>
                     ) : (
                       <div className="text-center py-8">
-                        <Music className="h-10 w-10 mx-auto mb-2 text-green-500/30" />
+                        <Music className="h-10 w-10 mx-auto mb-2 text-brand-500/30" />
                         <p className="text-gray-400">No lyrics found for this track.</p>
                       </div>
                     )}
@@ -926,7 +936,7 @@ export default function Dashboard() {
             <Card className="bg-black/30 border-white/5">
               <CardContent className="p-5">
                 <div className="flex items-center justify-between mb-4">
-                  <h2 className="text-lg font-bold flex items-center text-green-500">
+                  <h2 className="text-lg font-bold flex items-center text-brand-500">
                     <Users className="mr-2 h-4 w-4" />
                     Party People
                   </h2>
@@ -938,18 +948,18 @@ export default function Dashboard() {
                     <div
                       key={user.id}
                       className={`flex items-center justify-between p-2 rounded-md
-                        ${user.id === userId ? 'bg-green-500/20 border border-green-500' : 'bg-black/50 hover:bg-black/70 border border-white/5'}`}
+                        ${user.id === userId ? 'bg-brand-500/20 border border-brand-500' : 'bg-black/50 hover:bg-black/70 border border-white/5'}`}
                     >
                       <div className="flex items-center space-x-2">
                         {user.avatar ? (
                           <img src={user.avatar} alt={user.name} className="w-8 h-8 rounded-full" />
                         ) : (
-                          <div className="w-8 h-8 bg-green-800 text-white rounded-full flex items-center justify-center text-sm font-medium">{user.name.charAt(0).toUpperCase()}</div>
+                          <div className="w-8 h-8 bg-brand-800 text-white rounded-full flex items-center justify-center text-sm font-medium">{user.name.charAt(0).toUpperCase()}</div>
                         )}
                         <div>
                           <div className="font-medium text-sm flex items-center text-white">
                             {user.name}
-                            {user.id === hostId && <span className="ml-1 bg-green-800 text-white text-xs px-1.5 py-0.5 rounded-full">Host</span>}
+                            {user.id === hostId && <span className="ml-1 bg-brand-800 text-white text-xs px-1.5 py-0.5 rounded-full">Host</span>}
                           </div>
                           <span className="text-xs text-gray-300">Added {user.songsAdded || 0} songs</span>
                         </div>
@@ -963,7 +973,7 @@ export default function Dashboard() {
             {/* Session info card */}
             <Card className="bg-black/30 border-white/5">
               <CardContent className="p-5">
-                <h2 className="text-lg font-bold mb-3 text-green-500">Session Info</h2>
+                <h2 className="text-lg font-bold mb-3 text-brand-500">Session Info</h2>
 
                 <div className="space-y-3 text-white">
                   <div className="flex items-center justify-between">
@@ -973,13 +983,13 @@ export default function Dashboard() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-6 w-6 rounded-full hover:bg-green-500/10 p-0"
+                        className="h-6 w-6 rounded-full hover:bg-brand-500/10 p-0"
                         onClick={() => {
                           navigator.clipboard.writeText(sessionCode || '');
                           toast({ title: 'Copied', description: 'Session code copied to clipboard' });
                         }}
                       >
-                        <Share2 className="h-3 w-3 text-green-500" />
+                        <Share2 className="h-3 w-3 text-brand-500" />
                       </Button>
                     </div>
                   </div>
@@ -991,13 +1001,13 @@ export default function Dashboard() {
 
                   <div className="flex items-center justify-between">
                     <span className="text-sm text-gray-400">Your role:</span>
-                    <span className={`font-medium ${isHost ? 'text-green-500' : 'text-gray-300'}`}>{isHost ? 'Host' : 'Guest'}</span>
+                    <span className={`font-medium ${isHost ? 'text-brand-500' : 'text-gray-300'}`}>{isHost ? 'Host' : 'Guest'}</span>
                   </div>
                 </div>
 
                 <div className="mt-5">
                   <Button
-                    className="w-full bg-green-500 hover:bg-green-600 text-black font-medium"
+                    className="w-full bg-brand-500 hover:bg-brand-600 text-white font-medium"
                     onClick={() => {
                       const url = window.location.origin + `/join?code=${sessionCode}`;
                       navigator.clipboard.writeText(url);
@@ -1016,7 +1026,7 @@ export default function Dashboard() {
             {/* Search Section */}
             <Card className="bg-black/30 border-white/5">
               <CardContent className="p-5">
-                <h2 className="text-lg font-bold mb-4 text-green-500">Add Songs</h2>
+                <h2 className="text-lg font-bold mb-4 text-brand-500">Add Songs</h2>
                 <div className="flex space-x-2">
                   <div className="relative flex-grow">
                     <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
@@ -1029,7 +1039,7 @@ export default function Dashboard() {
                       onKeyPress={(e) => e.key === 'Enter' && handleSearch()}
                     />
                   </div>
-                  <Button className="bg-green-500 hover:bg-green-600 text-black font-medium" onClick={handleSearch} disabled={isSearching}>
+                  <Button className="bg-brand-500 hover:bg-brand-600 text-white font-medium" onClick={handleSearch} disabled={isSearching}>
                     {isSearching ? <RefreshCw className="h-5 w-5 animate-spin" /> : 'Search'}
                   </Button>
                 </div>
@@ -1043,7 +1053,7 @@ export default function Dashboard() {
                             <img src={track.albumArt} alt={track.name} className="w-12 h-12 rounded shadow-md object-cover" />
                           ) : (
                             <div className="w-12 h-12 bg-black/70 rounded flex items-center justify-center">
-                              <Music className="w-6 h-6 text-green-500/70" />
+                              <Music className="w-6 h-6 text-brand-500/70" />
                             </div>
                           )}
                           <div>
@@ -1053,7 +1063,7 @@ export default function Dashboard() {
                         </div>
                         <div className="flex items-center space-x-3">
                           {track.duration > 0 && <span className="text-sm text-gray-400">{formatDuration(track.duration)}</span>}
-                          <Button size="sm" className="bg-green-500 hover:bg-green-600 text-black" onClick={() => handleAddToQueue(track)}>
+                          <Button size="sm" className="bg-brand-500 hover:bg-brand-600 text-white" onClick={() => handleAddToQueue(track)}>
                             <Plus className="h-5 w-5" />
                           </Button>
                         </div>
@@ -1074,7 +1084,7 @@ export default function Dashboard() {
             <Card className="bg-black/30 border-white/5">
               <CardContent className="p-5">
                 <div className="flex items-center justify-between mb-4">
-                  <h2 className="text-lg font-bold text-green-500">Up Next in Queue</h2>
+                  <h2 className="text-lg font-bold text-brand-500">Up Next in Queue</h2>
                   <span className="bg-black/50 text-white text-xs font-medium px-2 py-1 rounded-full">{queue.filter((item) => !hasTrackBeenPlayed(item)).length} songs</span>
                 </div>
 
@@ -1090,7 +1100,7 @@ export default function Dashboard() {
                               <img src={item.albumArt} alt={item.name} className="w-12 h-12 rounded shadow-sm object-cover" />
                             ) : (
                               <div className="w-12 h-12 bg-black/70 rounded flex items-center justify-center">
-                                <Music className="w-5 h-5 text-green-500/70" />
+                                <Music className="w-5 h-5 text-brand-500/70" />
                               </div>
                             )}
                           </div>
@@ -1122,7 +1132,7 @@ export default function Dashboard() {
                   </div>
                 ) : (
                   <div className="text-center py-12 bg-black/50 rounded-lg border border-white/5">
-                    <Music className="w-12 h-12 mx-auto mb-3 text-green-500/50" />
+                    <Music className="w-12 h-12 mx-auto mb-3 text-brand-500/50" />
                     <p className="text-lg font-medium text-white">Queue is empty</p>
                     <p className="text-sm mt-1 text-gray-400">Search and add songs to get started</p>
                   </div>
@@ -1146,7 +1156,7 @@ export default function Dashboard() {
                                 <img src={item.albumArt} alt={item.name} className="w-9 h-9 rounded opacity-70 object-cover" />
                               ) : (
                                 <div className="w-9 h-9 bg-black/70 rounded flex items-center justify-center">
-                                  <Music className="w-4 h-4 text-green-500/50" />
+                                  <Music className="w-4 h-4 text-brand-500/50" />
                                 </div>
                               )}
                             </div>
@@ -1165,10 +1175,6 @@ export default function Dashboard() {
         </div>
       </main>
 
-      {/* Footer */}
-      <footer className="py-6 px-4 mt-6 border-t border-white/5 text-center text-xs text-gray-400">
-        <p>Powered by {MUSIC_PROVIDER === 'apple' ? 'Apple Music' : 'YouTube'}</p>
-      </footer>
     </div>
   );
 }

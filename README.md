@@ -1,4 +1,4 @@
-# SpotiQueue
+# TuneQueue
 
 Collaborative music queue for parties. A host starts a session, guests join with a
 code and add songs, and the host's browser tab plays the queue in order.

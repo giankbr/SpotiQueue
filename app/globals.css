@@ -9,7 +9,7 @@
   --card-foreground: 0 0% 3.9%;
   --popover: 0 0% 100%;
   --popover-foreground: 0 0% 3.9%;
-  --primary: 142.1 76.2% 36.3%;
+  --primary: 223 92% 57%;
   --primary-foreground: 355.7 100% 97.3%;
   --secondary: 0 0% 96.1%;
   --secondary-foreground: 0 0% 9%;
@@ -21,7 +21,7 @@
   --destructive-foreground: 0 0% 98%;
   --border: 0 0% 89.8%;
   --input: 0 0% 89.8%;
-  --ring: 142.1 76.2% 36.3%;
+  --ring: 223 92% 57%;
   --radius: 0.5rem;
 }
 
@@ -32,7 +32,7 @@
   --card-foreground: 0 0% 98%;
   --popover: 0 0% 3.9%;
   --popover-foreground: 0 0% 98%;
-  --primary: 142.1 70.6% 45.3%;
+  --primary: 223 92% 60%;
   --primary-foreground: 144.9 80.4% 10%;
   --secondary: 0 0% 14.9%;
   --secondary-foreground: 0 0% 98%;
@@ -44,11 +44,21 @@
   --destructive-foreground: 0 0% 98%;
   --border: 0 0% 14.9%;
   --input: 0 0% 14.9%;
-  --ring: 142.1 76.2% 36.3%;
+  --ring: 223 92% 57%;
 }
 
 body {
   @apply bg-background text-foreground;
+  font-family: var(--font-inter), system-ui, sans-serif;
+}
+
+h1,
+h2,
+h3,
+.font-display {
+  font-family: var(--font-instrument-serif), Georgia, serif;
+  font-weight: 400;
+  letter-spacing: 0.01em;
 }
 
 [toast-close] {

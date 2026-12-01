@@ -19,7 +19,24 @@ const config = {
       },
     },
     extend: {
+      fontFamily: {
+        sans: ["var(--font-inter)", "system-ui", "sans-serif"],
+        display: ["var(--font-instrument-serif)", "Georgia", "serif"],
+      },
       colors: {
+        brand: {
+          50: "#eff4fe",
+          100: "#dbe6fd",
+          200: "#bfd1fb",
+          300: "#93b2f8",
+          400: "#5f88f4",
+          500: "#2f67f6",
+          600: "#2159e6",
+          700: "#1b46c4",
+          800: "#1d3f9e",
+          900: "#1d3a7d",
+          950: "#15264f",
+        },
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",

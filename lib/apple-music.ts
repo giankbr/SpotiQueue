@@ -20,7 +20,15 @@ export function isAppleMusicConfigured(): boolean {
   return Boolean(process.env.APPLE_MUSIC_TEAM_ID && process.env.APPLE_MUSIC_KEY_ID && process.env.APPLE_MUSIC_PRIVATE_KEY);
 }
 
+// Cache the signed token (valid 12h) so we don't re-sign on every request.
+let cachedToken: { token: string; expiresAt: number } | null = null;
+
 export function generateDeveloperToken(): string {
+  // Reuse the cached token while it still has more than 1h of life left.
+  if (cachedToken && cachedToken.expiresAt - Date.now() > 60 * 60 * 1000) {
+    return cachedToken.token;
+  }
+
   const teamId = process.env.APPLE_MUSIC_TEAM_ID;
   const keyId = process.env.APPLE_MUSIC_KEY_ID;
   let privateKey = process.env.APPLE_MUSIC_PRIVATE_KEY;
@@ -34,10 +42,11 @@ export function generateDeveloperToken(): string {
 
   const header = { alg: 'ES256', kid: keyId };
   const now = Math.floor(Date.now() / 1000);
+  const expSeconds = now + 60 * 60 * 12; // 12 hours (Apple allows up to 6 months)
   const payload = {
     iss: teamId,
     iat: now,
-    exp: now + 60 * 60 * 12, // 12 hours (Apple allows up to 6 months)
+    exp: expSeconds,
   };
 
   const unsigned = `${base64url(JSON.stringify(header))}.${base64url(JSON.stringify(payload))}`;
@@ -47,7 +56,9 @@ export function generateDeveloperToken(): string {
   // ES256 (JWS) requires the raw r||s signature, not DER.
   const signature = signer.sign({ key: privateKey, dsaEncoding: 'ieee-p1363' });
 
-  return `${unsigned}.${signature.toString('base64url')}`;
+  const token = `${unsigned}.${signature.toString('base64url')}`;
+  cachedToken = { token, expiresAt: expSeconds * 1000 };
+  return token;
 }
 
 export type AppleMusicTrack = {
