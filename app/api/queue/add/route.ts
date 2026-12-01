@@ -62,19 +62,6 @@ export async function POST(req: NextRequest) {
       .eq('id', userId)
       .eq('session_id', sessionId);
 
-    // Create a Spotify queue request record that will be picked up by the host
-    const { error: requestError } = await supabaseClient.from('spotify_queue_requests').insert({
-      session_id: sessionId,
-      track_uri: track.uri,
-      track_name: track.name,
-      requested_at: new Date().toISOString(),
-    });
-
-    if (requestError) {
-      console.error('Error creating Spotify queue request:', requestError);
-      // We continue anyway as the track is in our app queue
-    }
-
     return NextResponse.json({
       success: true,
       track: {

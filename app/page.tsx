@@ -36,7 +36,7 @@ export default function Home() {
 
           {/* Footer */}
           <div className="mt-10 text-center">
-            <p className="text-sm text-gray-400">Powered by Spotify API</p>
+            <p className="text-sm text-gray-400">Powered by YouTube</p>
           </div>
         </div>
       </div>

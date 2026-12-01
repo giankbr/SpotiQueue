@@ -1,16 +1,14 @@
 'use client';
 
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/use-toast';
-import { addToQueue, getCurrentlyPlaying, getPlayerState, pauseTrack, playTrack, skipToNext } from '@/lib/spotify';
 import { supabaseClient } from '@/lib/supabase-client';
 import { Clock, FileText, Music, Pause, Play, Plus, RefreshCw, Search, Share2, SkipForward, Users, X } from 'lucide-react';
-import { useSession } from 'next-auth/react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 type Track = {
   id: string;
@@ -34,8 +32,32 @@ type SessionUser = {
   songsAdded: number;
 };
 
+// Build a Spotify-shaped "now playing" object so the existing UI/lyrics code keeps working.
+function buildNowPlaying(track: QueueItem, isPlaying: boolean) {
+  return {
+    is_playing: isPlaying,
+    timestamp: Date.now(),
+    item: {
+      id: track.id,
+      uri: track.uri,
+      name: track.name,
+      artists: [{ name: track.artists }],
+      album: {
+        name: track.album || '',
+        images: [{ url: track.albumArt }],
+      },
+      duration_ms: track.duration,
+    },
+  };
+}
+
+const itemKey = (item: QueueItem) => `${item.id}-${item.addedAt}`;
+
+// Music provider: 'youtube' (default) or 'apple'. Set NEXT_PUBLIC_MUSIC_PROVIDER=apple to use Apple Music.
+const MUSIC_PROVIDER = process.env.NEXT_PUBLIC_MUSIC_PROVIDER === 'apple' ? 'apple' : 'youtube';
+const SEARCH_ENDPOINT = MUSIC_PROVIDER === 'apple' ? '/api/apple-music/search' : '/api/youtube/search';
+
 export default function Dashboard() {
-  const { data: session } = useSession();
   const searchParams = useSearchParams();
   const router = useRouter();
 
@@ -51,50 +73,267 @@ export default function Dashboard() {
   const [isHost, setIsHost] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
   const [userName, setUserName] = useState<string | null>(null);
-  const [isPolling, setIsPolling] = useState(false);
   const [hostId, setHostId] = useState<string | null>(null);
   const [playbackHistory, setPlaybackHistory] = useState<string[]>([]);
-  const [shownSpotifyQueueInfo, setShownSpotifyQueueInfo] = useState(false);
   const [showLyrics, setShowLyrics] = useState(false);
   const [lyrics, setLyrics] = useState<string>('');
   const [loadingLyrics, setLoadingLyrics] = useState(false);
+  const [playerReady, setPlayerReady] = useState(false);
+  const [apiReady, setApiReady] = useState(false);
 
-  // Get session info from URL params
+  // Refs used by the YouTube player event callbacks (stable across renders).
+  const playerRef = useRef<any>(null);
+  const playerCreatedRef = useRef(false);
+  const queueRef = useRef<QueueItem[]>([]);
+  const playedKeysRef = useRef<Set<string>>(new Set());
+  const currentKeyRef = useRef<string | null>(null);
+  const currentNpRef = useRef<any>(null);
+  const sessionIdRef = useRef<string | null>(null);
+  const userIdRef = useRef<string | null>(null);
+
+  // Keep refs in sync with state.
+  useEffect(() => {
+    queueRef.current = queue;
+  }, [queue]);
+  useEffect(() => {
+    sessionIdRef.current = sessionId;
+  }, [sessionId]);
+  useEffect(() => {
+    userIdRef.current = userId;
+  }, [userId]);
+
+  // Get session info from URL params.
   useEffect(() => {
     const code = searchParams.get('code');
     const id = searchParams.get('session');
-    const uid = searchParams.get('userId') || session?.user?.email || session?.user?.name || null;
-    const name = searchParams.get('username') || session?.user?.name || 'Guest';
+    const uid = searchParams.get('userId');
+    const name = searchParams.get('username') || 'Guest';
 
     if (code) setSessionCode(code);
     if (id) setSessionId(id);
     if (uid) setUserId(uid);
     if (name) setUserName(name);
 
-    // Determine if current user is the host
     const hostQuery = searchParams.get('host');
-    setIsHost(hostQuery === 'true' || false);
+    setIsHost(hostQuery === 'true');
 
-    // Add this to your session initialization code (where you set up the initial session)
     setPlaybackHistory([]);
-  }, [searchParams, session]);
+  }, [searchParams]);
 
-  // Replace your existing polling implementation with this one:
+  // Push the host's current track to the session so guests see it.
+  const pushNowPlaying = useCallback((np: any) => {
+    if (!sessionIdRef.current) return;
+    fetch('/api/session/update-playing', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionId: sessionIdRef.current,
+        hostId: userIdRef.current,
+        currentTrack: np,
+      }),
+    }).catch((err) => console.error('Error updating currently playing:', err));
+  }, []);
+
+  // Host: load and play the next unplayed track in the queue.
+  const playNext = useCallback(() => {
+    const q = queueRef.current;
+    const next = q.find((item) => !playedKeysRef.current.has(itemKey(item)));
+
+    if (!next || !playerRef.current) {
+      currentKeyRef.current = null;
+      return;
+    }
+
+    playedKeysRef.current.add(itemKey(next));
+    currentKeyRef.current = itemKey(next);
+
+    try {
+      if (MUSIC_PROVIDER === 'apple') {
+        // playerRef holds the MusicKit instance.
+        playerRef.current
+          .setQueue({ song: next.id })
+          .then(() => playerRef.current.play())
+          .catch((err: any) => console.error('Error playing Apple Music track:', err));
+      } else {
+        playerRef.current.loadVideoById(next.id);
+      }
+    } catch (err) {
+      console.error('Error loading track:', err);
+    }
+
+    const np = buildNowPlaying(next, true);
+    currentNpRef.current = np;
+    setCurrentlyPlaying(np);
+    setIsPlaying(true);
+    setPlaybackHistory((prev) => (prev.includes(next.id) ? prev : [...prev, next.id]));
+    pushNowPlaying(np);
+  }, [pushNowPlaying]);
+
+  // Host: load the YouTube IFrame API script.
   useEffect(() => {
-    if (!sessionId) return;
+    if (!isHost) return;
+
+    const w = window as any;
+    if (w.YT && w.YT.Player) {
+      setApiReady(true);
+      return;
+    }
+
+    w.onYouTubeIframeAPIReady = () => setApiReady(true);
+
+    if (!document.getElementById('youtube-iframe-api')) {
+      const tag = document.createElement('script');
+      tag.id = 'youtube-iframe-api';
+      tag.src = 'https://www.youtube.com/iframe_api';
+      document.body.appendChild(tag);
+    }
+  }, [isHost]);
+
+  // Host: create the player once the API and container are ready.
+  useEffect(() => {
+    if (!isHost || !apiReady || playerCreatedRef.current) return;
+    if (!document.getElementById('yt-player')) return;
+
+    const w = window as any;
+    playerCreatedRef.current = true;
+
+    playerRef.current = new w.YT.Player('yt-player', {
+      width: '100%',
+      height: '100%',
+      playerVars: {
+        autoplay: 0,
+        controls: 1,
+        modestbranding: 1,
+        rel: 0,
+      },
+      events: {
+        onReady: () => setPlayerReady(true),
+        onStateChange: (e: any) => {
+          const YT = (window as any).YT;
+          if (e.data === YT.PlayerState.ENDED) {
+            playNext();
+          } else if (e.data === YT.PlayerState.PLAYING) {
+            setIsPlaying(true);
+            if (currentNpRef.current && !currentNpRef.current.is_playing) {
+              const np = { ...currentNpRef.current, is_playing: true };
+              currentNpRef.current = np;
+              setCurrentlyPlaying(np);
+              pushNowPlaying(np);
+            }
+          } else if (e.data === YT.PlayerState.PAUSED) {
+            setIsPlaying(false);
+            if (currentNpRef.current && currentNpRef.current.is_playing) {
+              const np = { ...currentNpRef.current, is_playing: false };
+              currentNpRef.current = np;
+              setCurrentlyPlaying(np);
+              pushNowPlaying(np);
+            }
+          }
+        },
+      },
+    });
+  }, [isHost, apiReady, playNext, pushNowPlaying]);
+
+  // Host (Apple Music): load MusicKit JS, configure it, wire playback events.
+  useEffect(() => {
+    if (!isHost || MUSIC_PROVIDER !== 'apple' || playerCreatedRef.current) return;
+
+    let cancelled = false;
+
+    const loadScript = () =>
+      new Promise<void>((resolve, reject) => {
+        const w = window as any;
+        if (w.MusicKit) return resolve();
+        const existing = document.getElementById('musickit-js');
+        if (existing) {
+          existing.addEventListener('load', () => resolve());
+          existing.addEventListener('error', () => reject(new Error('Failed to load MusicKit')));
+          return;
+        }
+        const tag = document.createElement('script');
+        tag.id = 'musickit-js';
+        tag.src = 'https://js-cdn.music.apple.com/musickit/v3/musickit.js';
+        tag.async = true;
+        tag.addEventListener('load', () => resolve());
+        tag.addEventListener('error', () => reject(new Error('Failed to load MusicKit')));
+        document.body.appendChild(tag);
+      });
+
+    const init = async () => {
+      await loadScript();
+
+      const tokenRes = await fetch('/api/apple-music/token');
+      if (!tokenRes.ok) throw new Error('Apple Music is not configured on the server');
+      const { token } = await tokenRes.json();
+
+      const MusicKit = (window as any).MusicKit;
+      const music = await MusicKit.configure({
+        developerToken: token,
+        app: { name: 'SpotiQueue', build: '1.0.0' },
+      });
+
+      if (cancelled) return;
+
+      playerCreatedRef.current = true;
+      playerRef.current = music;
+
+      music.addEventListener('playbackStateDidChange', () => {
+        const states = MusicKit.PlaybackStates;
+        const st = music.playbackState;
+
+        if (st === states.playing) {
+          setIsPlaying(true);
+          if (currentNpRef.current && !currentNpRef.current.is_playing) {
+            const np = { ...currentNpRef.current, is_playing: true };
+            currentNpRef.current = np;
+            setCurrentlyPlaying(np);
+            pushNowPlaying(np);
+          }
+        } else if (st === states.paused) {
+          setIsPlaying(false);
+          if (currentNpRef.current && currentNpRef.current.is_playing) {
+            const np = { ...currentNpRef.current, is_playing: false };
+            currentNpRef.current = np;
+            setCurrentlyPlaying(np);
+            pushNowPlaying(np);
+          }
+        } else if (st === states.completed || st === states.ended) {
+          playNext();
+        }
+      });
+
+      setPlayerReady(true);
+    };
+
+    init().catch((err) => {
+      console.error('Error initializing Apple Music:', err);
+      toast({
+        title: 'Apple Music Error',
+        description: err instanceof Error ? err.message : 'Failed to initialize Apple Music',
+        variant: 'destructive',
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isHost, playNext, pushNowPlaying]);
+
+  // Guests: poll session status for queue/users/currently playing.
+  useEffect(() => {
+    if (!sessionId || isHost) return;
 
     let isActive = true;
     let timeoutId: NodeJS.Timeout | null = null;
     let consecutiveErrors = 0;
-    const minInterval = 3000; // 3 seconds
-    const maxInterval = 15000; // 15 seconds
+    const minInterval = 3000;
+    const maxInterval = 15000;
 
     const pollSessionStatus = async () => {
       if (!isActive) return;
 
       try {
         const response = await fetch(`/api/session/status?sessionId=${sessionId}`, {
-          // Add cache control headers to prevent caching
           headers: {
             'Cache-Control': 'no-cache, no-store, must-revalidate',
             Pragma: 'no-cache',
@@ -126,105 +365,31 @@ export default function Dashboard() {
             setIsPlaying(data.session.currentlyPlaying.is_playing || false);
           }
 
-          // Success - reset error count and use base interval
           consecutiveErrors = 0;
         }
       } catch (error) {
         console.error('Error polling session status:', error);
-
-        if (isActive) {
-          consecutiveErrors++;
-        }
+        if (isActive) consecutiveErrors++;
       }
 
       if (isActive) {
-        // Calculate next poll time with exponential backoff
         const nextInterval = Math.min(minInterval * Math.pow(1.5, consecutiveErrors), maxInterval);
-
         timeoutId = setTimeout(pollSessionStatus, nextInterval);
       }
     };
 
-    // Start polling
     pollSessionStatus();
 
-    // Cleanup function
     return () => {
       isActive = false;
       if (timeoutId) clearTimeout(timeoutId);
     };
-  }, [sessionId, router]);
+  }, [sessionId, isHost, router]);
 
-  // For hosts: Poll Spotify for currently playing and update session
-  useEffect(() => {
-    if (!session || !isHost || !sessionId) return;
-
-    const pollInterval = 5000; // Poll every 5 seconds
-
-    const updateCurrentlyPlaying = async () => {
-      try {
-        // Get currently playing from Spotify
-        const playerData = await getCurrentlyPlaying(session);
-
-        // Update local state
-        setCurrentlyPlaying(playerData);
-        setIsPlaying(playerData?.is_playing || false);
-
-        // Update the session for all users
-        if (playerData) {
-          await fetch('/api/session/update-playing', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              sessionId,
-              currentTrack: playerData,
-            }),
-          });
-        }
-      } catch (error) {
-        console.error('Error updating currently playing:', error);
-      }
-    };
-
-    // Initial update
-    updateCurrentlyPlaying();
-
-    // Set up interval
-    const intervalId = setInterval(updateCurrentlyPlaying, pollInterval);
-
-    return () => clearInterval(intervalId);
-  }, [session, isHost, sessionId]);
-
-  // Check for active device on initial load for host
-  useEffect(() => {
-    if (!session || !isHost) return;
-
-    const checkDevice = async () => {
-      try {
-        const player = await getPlayerState(session);
-
-        if (!player || !player.device) {
-          toast({
-            title: 'No Active Device',
-            description: 'Please open Spotify and start playing to enable queue control.',
-            variant: 'destructive',
-          });
-        }
-      } catch (error) {
-        console.error('Error checking device:', error);
-      }
-    };
-
-    checkDevice();
-  }, [session, isHost]);
-
-  // Add this to your Dashboard component
+  // Initial fetch + realtime subscriptions for queue/users/session.
   useEffect(() => {
     if (!sessionId) return;
 
-    // Initial fetch to get the session data
     const fetchSessionData = async () => {
       try {
         const response = await fetch(`/api/session/status?sessionId=${sessionId}`);
@@ -245,7 +410,6 @@ export default function Dashboard() {
         const data = await response.json();
         setQueue(data.session.queue || []);
         setUsers(data.session.users || []);
-        // Add this line to set the hostId
         setHostId(data.session.host_id || null);
 
         if (data.session.currentlyPlaying) {
@@ -259,7 +423,6 @@ export default function Dashboard() {
 
     fetchSessionData();
 
-    // Set up realtime subscriptions
     const queueSubscription = supabaseClient
       .channel('queue-changes')
       .on(
@@ -271,13 +434,10 @@ export default function Dashboard() {
           filter: `session_id=eq.${sessionId}`,
         },
         async () => {
-          // When queue changes, fetch updated queue
           try {
             const { data, error } = await supabaseClient.from('queue_items').select('*').eq('session_id', sessionId).order('added_at', { ascending: true });
-
             if (error) throw error;
 
-            // Update queue state
             const formattedQueue = data.map((item) => ({
               id: item.track_id,
               uri: item.track_uri,
@@ -309,13 +469,10 @@ export default function Dashboard() {
           filter: `session_id=eq.${sessionId}`,
         },
         async () => {
-          // When users change, fetch updated users
           try {
             const { data, error } = await supabaseClient.from('session_users').select('*').eq('session_id', sessionId);
-
             if (error) throw error;
 
-            // Update users state
             const formattedUsers = data.map((user) => ({
               id: user.id,
               name: user.name,
@@ -342,21 +499,19 @@ export default function Dashboard() {
           filter: `id=eq.${sessionId}`,
         },
         async (payload) => {
-          // When session changes (e.g. currently playing)
           try {
-            const currentlyPlaying = payload.new.currently_playing;
+            const currentlyPlayingUpdate = payload.new.currently_playing;
 
-            // Add this to update hostId if it changes
             if (payload.new.host_id) {
               setHostId(payload.new.host_id);
             }
 
-            if (currentlyPlaying) {
-              setCurrentlyPlaying(currentlyPlaying);
-              setIsPlaying(currentlyPlaying.is_playing || false);
+            // Only guests follow the host's broadcast; the host is the source of truth.
+            if (currentlyPlayingUpdate && !isHost) {
+              setCurrentlyPlaying(currentlyPlayingUpdate);
+              setIsPlaying(currentlyPlayingUpdate.is_playing || false);
             }
 
-            // Check if session is still active
             if (!payload.new.active) {
               toast({
                 title: 'Session Ended',
@@ -372,160 +527,34 @@ export default function Dashboard() {
       )
       .subscribe();
 
-    const queueAddedSubscription = supabaseClient
-      .channel('host-queue-notify')
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'queue_items',
-          filter: `session_id=eq.${sessionId}`,
-        },
-        async (payload) => {
-          // Only the host should respond to this
-          if (isHost && session) {
-            console.log('Host detected new song in queue, adding to Spotify');
-            try {
-              // Get the track URI from the payload
-              const trackURI = payload.new.track_uri;
-
-              // Add the track to Spotify queue
-              await addToQueue(trackURI, session);
-
-              console.log('Added track to Spotify queue successfully');
-            } catch (error) {
-              console.error('Error adding track to Spotify queue:', error);
-            }
-          }
-        }
-      )
-      .subscribe();
-
-    // Host subscription to process Spotify queue requests
-    if (isHost && session) {
-      const spotifyQueueRequestSubscription = supabaseClient
-        .channel('spotify-queue-requests')
-        .on(
-          'postgres_changes',
-          {
-            event: 'INSERT',
-            schema: 'public',
-            table: 'spotify_queue_requests',
-            filter: `session_id=eq.${sessionId} AND processed=eq.false`,
-          },
-          async (payload) => {
-            console.log('Host received Spotify queue request:', payload.new);
-
-            // Add a retry mechanism for failed requests
-            let retryCount = 0;
-            const maxRetries = 3;
-
-            async function tryAddToSpotify() {
-              try {
-                await addToQueue(payload.new.track_uri, session);
-                // Mark as processed
-                await supabaseClient
-                  .from('spotify_queue_requests')
-                  .update({
-                    processed: true,
-                    processed_at: new Date().toISOString(),
-                  })
-                  .eq('id', payload.new.id);
-
-                console.log(`Successfully added "${payload.new.track_name}" to Spotify queue`);
-              } catch (error) {
-                console.error(`Attempt ${retryCount + 1} failed:`, error);
-
-                if (retryCount < maxRetries) {
-                  retryCount++;
-                  console.log(`Retrying in 2 seconds... (${retryCount}/${maxRetries})`);
-                  setTimeout(tryAddToSpotify, 2000);
-                } else {
-                  console.error('Max retries exceeded for track:', payload.new.track_name);
-                  // Mark as failed after max retries
-                  await supabaseClient
-                    .from('spotify_queue_requests')
-                    .update({
-                      processed: true,
-                      processed_at: new Date().toISOString(),
-                      error: 'Failed after multiple retries',
-                    })
-                    .eq('id', payload.new.id);
-                }
-              }
-            }
-
-            // Start the attempt process
-            tryAddToSpotify();
-          }
-        )
-        .subscribe();
-
-      // Don't forget to add this to cleanup
-      return () => {
-        supabaseClient.removeChannel(queueSubscription);
-        supabaseClient.removeChannel(usersSubscription);
-        supabaseClient.removeChannel(sessionSubscription);
-        supabaseClient.removeChannel(queueAddedSubscription);
-        supabaseClient.removeChannel(spotifyQueueRequestSubscription); // Add this line
-      };
-    }
-
-    // Cleanup function
     return () => {
       supabaseClient.removeChannel(queueSubscription);
       supabaseClient.removeChannel(usersSubscription);
       supabaseClient.removeChannel(sessionSubscription);
-      supabaseClient.removeChannel(queueAddedSubscription);
     };
-  }, [sessionId, router]);
+  }, [sessionId, isHost, router]);
 
-  // Add this effect to track played songs
+  // Track played songs for the "recently played" view.
   useEffect(() => {
     if (currentlyPlaying?.item?.id && !playbackHistory.includes(currentlyPlaying.item.id)) {
       setPlaybackHistory((prev) => [...prev, currentlyPlaying.item.id]);
     }
   }, [currentlyPlaying?.item?.id, playbackHistory]);
 
-  // Add this effect after your other effects
-  useEffect(() => {
-    if (!shownSpotifyQueueInfo && queue.length > 0) {
-      toast({
-        title: 'Spotify Queue Info',
-        description: "Due to Spotify API limitations, removing songs from the app queue won't remove them from Spotify's queue. The host will need to skip these tracks in Spotify.",
-        duration: 7000,
-      });
-      setShownSpotifyQueueInfo(true);
-    }
-  }, [queue.length, shownSpotifyQueueInfo]);
-
-  // Handle search
+  // Handle search.
   const handleSearch = async () => {
     if (!searchQuery.trim()) return;
 
     setIsSearching(true);
     try {
-      // Use the API endpoint we just created that works for both hosts and guests
-      const response = await fetch(`/api/spotify/search?q=${encodeURIComponent(searchQuery)}`);
+      const response = await fetch(`${SEARCH_ENDPOINT}?q=${encodeURIComponent(searchQuery)}`);
 
       if (!response.ok) {
         throw new Error(`Search failed: ${response.status}`);
       }
 
       const data = await response.json();
-
-      const formattedResults = data.tracks.items.map((track: any) => ({
-        id: track.id,
-        uri: track.uri,
-        name: track.name,
-        artists: track.artists.map((artist: any) => artist.name).join(', '),
-        album: track.album.name,
-        albumArt: track.album.images[0]?.url,
-        duration: track.duration_ms,
-      }));
-
-      setSearchResults(formattedResults);
+      setSearchResults(data.tracks || []);
     } catch (error) {
       console.error('Error searching tracks:', error);
       toast({
@@ -538,7 +567,7 @@ export default function Dashboard() {
     }
   };
 
-  // Handle adding to queue
+  // Handle adding to queue.
   const handleAddToQueue = async (track: Track) => {
     if (!sessionId || !userId) {
       toast({
@@ -552,9 +581,7 @@ export default function Dashboard() {
     try {
       const response = await fetch('/api/queue/add', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           sessionId,
           userId,
@@ -574,7 +601,6 @@ export default function Dashboard() {
         throw new Error('Failed to add track to queue');
       }
 
-      // Update local queue immediately for better UX
       const queuedTrack: QueueItem = {
         ...track,
         addedBy: userId,
@@ -601,7 +627,6 @@ export default function Dashboard() {
     if (!sessionId || !userId) return;
 
     try {
-      // Find the specific database ID for this queue item
       const { data: queueItemData } = await supabaseClient.from('queue_items').select('id').eq('session_id', sessionId).eq('track_id', item.id).eq('added_by', item.addedBy).limit(1).single();
 
       const queueItemId = queueItemData?.id;
@@ -612,9 +637,7 @@ export default function Dashboard() {
 
       const response = await fetch('/api/queue/remove', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           sessionId,
           trackId: item.id,
@@ -629,12 +652,10 @@ export default function Dashboard() {
         throw new Error(data.error || 'Failed to remove track');
       }
 
-      // Optimistically update the UI - remove matching track
       setQueue((prevQueue) => {
         return prevQueue.filter((qItem) => !(qItem.id === item.id && qItem.addedBy === item.addedBy && qItem.addedAt === item.addedAt));
       });
 
-      // Update local user song count
       if (item.addedBy) {
         setUsers((prevUsers) =>
           prevUsers.map((user) => {
@@ -649,10 +670,9 @@ export default function Dashboard() {
         );
       }
 
-      // Show a toast with information about Spotify limitation
       toast({
         title: 'Removed from Queue',
-        description: data.spotifyNote || `"${item.name}" has been removed from the queue.`,
+        description: `"${item.name}" has been removed from the queue.`,
       });
     } catch (error) {
       console.error('Error removing from queue:', error);
@@ -664,71 +684,68 @@ export default function Dashboard() {
     }
   };
 
-  // Playback controls (host only)
-  const handlePlayPause = async () => {
-    if (!session || !isHost) return;
+  // Playback controls (host only).
+  const handlePlayPause = () => {
+    if (!isHost || !playerRef.current) return;
 
-    try {
-      if (isPlaying) {
-        await pauseTrack(session);
-        setIsPlaying(false);
-      } else {
-        await playTrack(session);
-        setIsPlaying(true);
+    if (MUSIC_PROVIDER === 'apple') {
+      const music = playerRef.current;
+      // Nothing playing yet: this click is the user gesture that lets us authorize + start.
+      if (!currentKeyRef.current) {
+        if (!music.isAuthorized) {
+          music
+            .authorize()
+            .then(() => playNext())
+            .catch((err: any) => console.error('Apple Music authorization failed:', err));
+        } else {
+          playNext();
+        }
+        return;
       }
-    } catch (error) {
-      console.error('Error controlling playback:', error);
-      toast({
-        title: 'Playback Error',
-        description: 'Failed to control playback. Make sure a Spotify device is active.',
-        variant: 'destructive',
-      });
+      if (isPlaying) music.pause();
+      else music.play();
+      return;
+    }
+
+    // YouTube
+    // Nothing playing yet: start the queue (this click is the user gesture that unlocks autoplay).
+    if (!currentKeyRef.current) {
+      playNext();
+      return;
+    }
+
+    if (isPlaying) {
+      playerRef.current.pauseVideo();
+    } else {
+      playerRef.current.playVideo();
     }
   };
 
-  const handleSkip = async () => {
-    if (!session || !isHost) return;
-
-    try {
-      await skipToNext(session);
-      toast({
-        title: 'Track Skipped',
-        description: 'Skipped to the next track in queue.',
-      });
-    } catch (error) {
-      console.error('Error skipping track:', error);
-      toast({
-        title: 'Skip Error',
-        description: 'Failed to skip track. Make sure a Spotify device is active.',
-        variant: 'destructive',
-      });
-    }
+  const handleSkip = () => {
+    if (!isHost) return;
+    playNext();
+    toast({
+      title: 'Track Skipped',
+      description: 'Skipped to the next track in queue.',
+    });
   };
 
-  // Format time (ms to min:sec)
+  const hasUnplayedTracks = queue.some((item) => !playedKeysRef.current.has(itemKey(item)));
+
+  // Format time (ms to min:sec).
   const formatDuration = (ms: number) => {
     const minutes = Math.floor(ms / 60000);
     const seconds = Math.floor((ms % 60000) / 1000);
     return `${minutes}:${seconds.toString().padStart(2, '0')}`;
   };
 
-  // Improved function that correctly identifies played tracks
   const hasTrackBeenPlayed = (track: QueueItem) => {
-    // If nothing is playing, nothing has been played
     if (!currentlyPlaying || !currentlyPlaying.item) return false;
-
-    // Check if this is the currently playing track
     if (track.id === currentlyPlaying.item.id) return true;
-
-    // Check if this track is in our playback history
     if (playbackHistory.includes(track.id)) return true;
-
-    // For duplicate tracks, check if this instance was added before the current track started
-    // and the same track ID exists in our playback history
     if (playbackHistory.includes(track.id) && currentlyPlaying.timestamp) {
       return track.addedAt < currentlyPlaying.timestamp;
     }
-
     return false;
   };
 
@@ -776,18 +793,37 @@ export default function Dashboard() {
           <div className="flex items-center space-x-3">
             <div className="hidden md:block py-1 px-3 rounded-full bg-black/30 border border-white/5">
               <span className="text-sm text-white">
-                {isHost ? 'Host' : 'Guest'}: {userName || session?.user?.name || 'Guest'}
+                {isHost ? 'Host' : 'Guest'}: {userName || 'Guest'}
               </span>
             </div>
             <Avatar className="border-2 border-white/10">
-              {session?.user?.image ? <AvatarImage src={session.user.image} alt={session.user.name || ''} /> : null}
-              <AvatarFallback className="bg-green-800 text-white">{(userName?.charAt(0) || session?.user?.name?.charAt(0) || 'G').toUpperCase()}</AvatarFallback>
+              <AvatarFallback className="bg-green-800 text-white">{(userName?.charAt(0) || 'G').toUpperCase()}</AvatarFallback>
             </Avatar>
           </div>
         </div>
       </header>
 
       <main className="max-w-7xl mx-auto p-4 md:p-6">
+        {/* Host-only YouTube player (Apple Music is audio-only, no iframe) */}
+        {isHost && MUSIC_PROVIDER === 'youtube' && (
+          <section className="mb-6">
+            <Card className="bg-black/30 border-white/5 overflow-hidden">
+              <CardContent className="p-4">
+                <h2 className="text-lg font-bold mb-3 text-green-500">Player</h2>
+                <div className="relative w-full overflow-hidden rounded-lg bg-black" style={{ aspectRatio: '16 / 9' }}>
+                  <div id="yt-player" className="absolute inset-0 h-full w-full" />
+                  {!playerReady && (
+                    <div className="absolute inset-0 flex items-center justify-center text-gray-400">
+                      <RefreshCw className="w-6 h-6 animate-spin mr-2" /> Loading player...
+                    </div>
+                  )}
+                </div>
+                <p className="text-xs text-gray-400 mt-2">Keep this tab open — music plays here and streams to your guests&apos; view.</p>
+              </CardContent>
+            </Card>
+          </section>
+        )}
+
         {/* Now Playing Section */}
         <section>
           <Card className="bg-black/30 border-white/5 mb-6 overflow-hidden">
@@ -796,7 +832,7 @@ export default function Dashboard() {
                 {/* Album art */}
                 <div className="flex-shrink-0">
                   {currentlyPlaying && currentlyPlaying.item ? (
-                    <img src={currentlyPlaying.item?.album.images[0]?.url} alt={currentlyPlaying.item?.album.name} className="w-32 h-32 md:w-44 md:h-44 object-cover rounded-lg shadow-lg" />
+                    <img src={currentlyPlaying.item?.album.images[0]?.url} alt={currentlyPlaying.item?.name} className="w-32 h-32 md:w-44 md:h-44 object-cover rounded-lg shadow-lg" />
                   ) : (
                     <div className="w-32 h-32 md:w-44 md:h-44 rounded-lg bg-black/50 border border-white/5 flex items-center justify-center">
                       <Music className="w-16 h-16 text-green-500/50" />
@@ -812,7 +848,6 @@ export default function Dashboard() {
                     <div className="space-y-2">
                       <h3 className="text-2xl md:text-3xl font-bold text-white">{currentlyPlaying.item?.name}</h3>
                       <p className="text-xl text-gray-300">{currentlyPlaying.item?.artists.map((a: any) => a.name).join(', ')}</p>
-                      <p className="text-sm text-gray-400">From album: {currentlyPlaying.item?.album.name}</p>
 
                       <div className="mt-4 flex items-center gap-3">
                         {isHost && (
@@ -848,10 +883,10 @@ export default function Dashboard() {
                   ) : (
                     <div className="py-4">
                       <h3 className="text-2xl font-bold text-white mb-2">Nothing playing yet</h3>
-                      <p className="text-gray-300">{isHost ? 'Start playing music on your Spotify app to begin the session.' : 'Waiting for the host to start the music.'}</p>
+                      <p className="text-gray-300">{isHost ? 'Add songs to the queue and press play to start.' : 'Waiting for the host to start the music.'}</p>
                       {isHost && (
-                        <Button className="mt-4 bg-green-500 hover:bg-green-600 text-black" onClick={() => window.open('https://open.spotify.com', '_blank')}>
-                          Open Spotify
+                        <Button className="mt-4 bg-green-500 hover:bg-green-600 text-black" onClick={handlePlayPause} disabled={!playerReady || !hasUnplayedTracks}>
+                          <Play className="h-5 w-5 mr-2" /> Start Playing
                         </Button>
                       )}
                     </div>
@@ -1005,7 +1040,7 @@ export default function Dashboard() {
                       <div key={track.id} className="flex items-center justify-between p-3 bg-black/50 hover:bg-black/70 border border-white/5 rounded-md">
                         <div className="flex items-center space-x-3">
                           {track.albumArt ? (
-                            <img src={track.albumArt} alt={track.album} className="w-12 h-12 rounded shadow-md" />
+                            <img src={track.albumArt} alt={track.name} className="w-12 h-12 rounded shadow-md object-cover" />
                           ) : (
                             <div className="w-12 h-12 bg-black/70 rounded flex items-center justify-center">
                               <Music className="w-6 h-6 text-green-500/70" />
@@ -1017,7 +1052,7 @@ export default function Dashboard() {
                           </div>
                         </div>
                         <div className="flex items-center space-x-3">
-                          <span className="text-sm text-gray-400">{formatDuration(track.duration)}</span>
+                          {track.duration > 0 && <span className="text-sm text-gray-400">{formatDuration(track.duration)}</span>}
                           <Button size="sm" className="bg-green-500 hover:bg-green-600 text-black" onClick={() => handleAddToQueue(track)}>
                             <Plus className="h-5 w-5" />
                           </Button>
@@ -1040,8 +1075,6 @@ export default function Dashboard() {
               <CardContent className="p-5">
                 <div className="flex items-center justify-between mb-4">
                   <h2 className="text-lg font-bold text-green-500">Up Next in Queue</h2>
-
-                  {/* Count only upcoming tracks */}
                   <span className="bg-black/50 text-white text-xs font-medium px-2 py-1 rounded-full">{queue.filter((item) => !hasTrackBeenPlayed(item)).length} songs</span>
                 </div>
 
@@ -1054,7 +1087,7 @@ export default function Dashboard() {
                           <div className="flex-shrink-0 w-10 text-xs font-medium text-gray-500 text-center">{index + 1}</div>
                           <div className="flex-shrink-0">
                             {item.albumArt ? (
-                              <img src={item.albumArt} alt={item.album} className="w-12 h-12 rounded shadow-sm" />
+                              <img src={item.albumArt} alt={item.name} className="w-12 h-12 rounded shadow-sm object-cover" />
                             ) : (
                               <div className="w-12 h-12 bg-black/70 rounded flex items-center justify-center">
                                 <Music className="w-5 h-5 text-green-500/70" />
@@ -1065,16 +1098,19 @@ export default function Dashboard() {
                             <p className="font-medium truncate">{item.name}</p>
                             <div className="flex items-center text-xs text-gray-400">
                               <p className="truncate">{item.artists}</p>
-                              <span className="mx-1">•</span>
-                              <span className="flex items-center">
-                                <Clock className="h-3 w-3 mr-1" />
-                                {formatDuration(item.duration)}
-                              </span>
+                              {item.duration > 0 && (
+                                <>
+                                  <span className="mx-1">•</span>
+                                  <span className="flex items-center">
+                                    <Clock className="h-3 w-3 mr-1" />
+                                    {formatDuration(item.duration)}
+                                  </span>
+                                </>
+                              )}
                             </div>
                           </div>
                           <div className="flex items-center space-x-2">
                             <div className="flex-shrink-0 text-xs text-gray-400 bg-black/50 py-1 px-2 rounded-full">{users.find((u) => u.id === item.addedBy)?.name || 'Unknown'}</div>
-                            {/* Show remove button only for host or the user who added the song */}
                             {(isHost || item.addedBy === userId) && (
                               <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full hover:bg-red-500/20 hover:text-red-400" onClick={() => handleRemoveFromQueue(item, index)}>
                                 <X className="h-4 w-4" />
@@ -1092,7 +1128,7 @@ export default function Dashboard() {
                   </div>
                 )}
 
-                {/* Display of played tracks (optional) */}
+                {/* Display of played tracks */}
                 {queue.filter((item) => hasTrackBeenPlayed(item)).length > 0 && (
                   <div className="mt-6">
                     <div className="flex items-center mb-3">
@@ -1102,12 +1138,12 @@ export default function Dashboard() {
                     <div className="space-y-2 max-h-[200px] overflow-y-auto opacity-60">
                       {queue
                         .filter((item) => hasTrackBeenPlayed(item))
-                        .slice(0, 5) // Limit to last 5 played
+                        .slice(0, 5)
                         .map((item, index) => (
                           <div key={`played-${item.id}-${index}`} className="flex items-center space-x-3 p-2 bg-black/30 rounded-md">
                             <div className="flex-shrink-0">
                               {item.albumArt ? (
-                                <img src={item.albumArt} alt={item.album} className="w-9 h-9 rounded opacity-70" />
+                                <img src={item.albumArt} alt={item.name} className="w-9 h-9 rounded opacity-70 object-cover" />
                               ) : (
                                 <div className="w-9 h-9 bg-black/70 rounded flex items-center justify-center">
                                   <Music className="w-4 h-4 text-green-500/50" />
@@ -1131,7 +1167,7 @@ export default function Dashboard() {
 
       {/* Footer */}
       <footer className="py-6 px-4 mt-6 border-t border-white/5 text-center text-xs text-gray-400">
-        <p>Powered by Spotify API</p>
+        <p>Powered by {MUSIC_PROVIDER === 'apple' ? 'Apple Music' : 'YouTube'}</p>
       </footer>
     </div>
   );

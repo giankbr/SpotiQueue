@@ -50,11 +50,8 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // NOTE: Spotify doesn't have an API to remove items from the queue directly
-    // We'll add a message to inform the user about this limitation
     return NextResponse.json({
       success: true,
-      spotifyNote: "Song removed from app queue. Note that Spotify doesn't allow removing songs from queue via API, so it may still play in Spotify.",
     });
   } catch (error) {
     console.error('Error removing track:', error);

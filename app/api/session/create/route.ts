@@ -1,31 +1,17 @@
-import { authOptions } from '@/lib/auth';
 import { supabaseClient } from '@/lib/supabase-client';
-import { getServerSession } from 'next-auth/next';
 import { NextRequest, NextResponse } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
-    if (!session) {
-      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
-    }
-
-    // DEBUGGING: Log the session structure to understand its format
-    console.log('Session structure:', JSON.stringify(session, null, 2));
-
-    const { name, code } = await req.json();
+    const { name, code, hostId, hostName } = await req.json();
 
     if (!name) {
       return NextResponse.json({ error: 'Session name is required' }, { status: 400 });
     }
 
-    // Create a temporary user ID if none exists in session
-    // Try multiple possible locations of the user ID in the session object
-    const userId = session.user?.id || session.sub || session.user?.sub || session.userId || session.user?.email || uuidv4(); // Last resort fallback
-
-    console.log('Using user ID:', userId);
+    // Host identity is generated client-side (no OAuth login).
+    const userId = hostId || uuidv4();
 
     // Use the provided code instead of generating a random one
     const sessionCode = code || generateSessionCode();
@@ -37,14 +23,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Session code already in use. Please try a different code.' }, { status: 409 });
     }
 
-    // Create session in database with the extracted or generated user ID
+    // Create session in database
     const { data: newSession, error: sessionError } = await supabaseClient
       .from('sessions')
       .insert({
         id: uuidv4(),
         name,
         code: sessionCode,
-        host_id: userId, // Use the extracted or generated user ID
+        host_id: userId,
         active: true,
       })
       .select()
@@ -57,10 +43,9 @@ export async function POST(req: NextRequest) {
 
     // Create user record for the host
     const { error: userError } = await supabaseClient.from('session_users').insert({
-      id: userId, // Use the same ID here
+      id: userId,
       session_id: newSession.id,
-      name: session.user?.name || 'Host',
-      avatar: session.user?.image,
+      name: hostName || 'Host',
       songs_added: 0,
     });
 
