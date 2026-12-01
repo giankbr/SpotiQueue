@@ -4,10 +4,11 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
 import { toast } from '@/components/ui/use-toast';
 import { supabaseClient } from '@/lib/supabase-client';
-import { Clock, FileText, Music, Pause, Play, Plus, RefreshCw, Search, Share2, SkipForward, Users, X } from 'lucide-react';
+import { Clock, FileText, Music, Pause, Play, Plus, RefreshCw, Search, Share2, SkipForward, Users, Volume2, X } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -104,6 +105,9 @@ export default function Dashboard() {
   const [playerReady, setPlayerReady] = useState(false);
   const [apiReady, setApiReady] = useState(false);
   const [autoplay, setAutoplay] = useState(true);
+  const [elapsed, setElapsed] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [volume, setVolume] = useState(1);
 
   // Refs used by the YouTube player event callbacks (stable across renders).
   const playerRef = useRef<any>(null);
@@ -115,6 +119,7 @@ export default function Dashboard() {
   const lastAdvanceRef = useRef(0);
   const autoplayRef = useRef(true);
   const playbackHistoryRef = useRef<string[]>([]);
+  const playerHasTrackRef = useRef(false);
   const sessionIdRef = useRef<string | null>(null);
   const userIdRef = useRef<string | null>(null);
 
@@ -134,6 +139,53 @@ export default function Dashboard() {
   useEffect(() => {
     playbackHistoryRef.current = playbackHistory;
   }, [playbackHistory]);
+
+  // Host: after a reload, restore the playback position from the saved session
+  // so skip/next continues from the current song instead of restarting at the top.
+  useEffect(() => {
+    if (!isHost || playerHasTrackRef.current || currentKeyRef.current) return;
+    const cp = currentlyPlaying;
+    if (!cp?.item?.id || queue.length === 0) return;
+    const idx = queue.findIndex((i) => i.id === cp.item.id);
+    if (idx < 0) return;
+    for (let k = 0; k <= idx; k++) playedKeysRef.current.add(itemKey(queue[k]));
+    currentKeyRef.current = itemKey(queue[idx]);
+    currentNpRef.current = cp;
+    setIsPlaying(false); // player isn't actually playing until the host presses play
+  }, [isHost, currentlyPlaying, queue]);
+
+  // Host: poll the player for playback progress (seconds).
+  useEffect(() => {
+    if (!isHost || !playerReady) return;
+    const id = setInterval(() => {
+      const p = playerRef.current;
+      if (!p) return;
+      try {
+        if (MUSIC_PROVIDER === 'apple') {
+          setElapsed(p.currentPlaybackTime || 0);
+          setDuration(p.currentPlaybackDuration || 0);
+        } else if (typeof p.getCurrentTime === 'function') {
+          setElapsed(p.getCurrentTime() || 0);
+          setDuration(typeof p.getDuration === 'function' ? p.getDuration() || 0 : 0);
+        }
+      } catch {
+        // player not ready for these calls yet
+      }
+    }, 1000);
+    return () => clearInterval(id);
+  }, [isHost, playerReady]);
+
+  // Host: apply volume changes to the player.
+  useEffect(() => {
+    const p = playerRef.current;
+    if (!isHost || !p) return;
+    try {
+      if (MUSIC_PROVIDER === 'apple') p.volume = volume;
+      else if (typeof p.setVolume === 'function') p.setVolume(Math.round(volume * 100));
+    } catch {
+      // ignore
+    }
+  }, [volume, isHost, playerReady]);
 
   // Get session info from URL params.
   useEffect(() => {
@@ -174,6 +226,7 @@ export default function Dashboard() {
       if (!playerRef.current) return;
 
       lastAdvanceRef.current = Date.now();
+      playerHasTrackRef.current = true;
       playedKeysRef.current.add(itemKey(item));
       currentKeyRef.current = itemKey(item);
 
@@ -761,17 +814,27 @@ export default function Dashboard() {
   const handlePlayPause = () => {
     if (!isHost || !playerRef.current) return;
 
+    // Nothing loaded into the player yet (fresh page / after a reload).
+    const needsLoad = !playerHasTrackRef.current;
+
+    // Resume the current (restored) track, or start from the top / next.
+    const loadCurrentOrNext = () => {
+      const cur = currentKeyRef.current ? queueRef.current.find((i) => itemKey(i) === currentKeyRef.current) : null;
+      if (cur) startPlayback(cur);
+      else playNext();
+    };
+
     if (MUSIC_PROVIDER === 'apple') {
       const music = playerRef.current;
-      // Nothing playing yet: this click is the user gesture that lets us authorize + start.
-      if (!currentKeyRef.current) {
+      if (needsLoad) {
+        // This click is the user gesture that lets us authorize + start.
         if (!music.isAuthorized) {
           music
             .authorize()
-            .then(() => playNext())
+            .then(() => loadCurrentOrNext())
             .catch((err: any) => console.error('Apple Music authorization failed:', err));
         } else {
-          playNext();
+          loadCurrentOrNext();
         }
         return;
       }
@@ -781,12 +844,10 @@ export default function Dashboard() {
     }
 
     // YouTube
-    // Nothing playing yet: start the queue (this click is the user gesture that unlocks autoplay).
-    if (!currentKeyRef.current) {
-      playNext();
+    if (needsLoad) {
+      loadCurrentOrNext();
       return;
     }
-
     if (isPlaying) {
       playerRef.current.pauseVideo();
     } else {
@@ -922,7 +983,19 @@ export default function Dashboard() {
                       <h3 className="text-2xl md:text-3xl font-bold text-white">{currentlyPlaying.item?.name}</h3>
                       <p className="text-xl text-gray-300">{currentlyPlaying.item?.artists.map((a: any) => a.name).join(', ')}</p>
 
-                      <div className="mt-4 flex items-center gap-3">
+                      {isHost && duration > 0 && (
+                        <div className="max-w-md pt-2">
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                            <div className="h-full rounded-full bg-brand-500 transition-[width] duration-700 ease-linear" style={{ width: `${Math.min(100, (elapsed / duration) * 100)}%` }} />
+                          </div>
+                          <div className="mt-1 flex justify-between text-xs text-gray-400">
+                            <span>{formatDuration(elapsed * 1000)}</span>
+                            <span>{formatDuration(duration * 1000)}</span>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="mt-4 flex flex-wrap items-center gap-4">
                         {isHost && (
                           <div className="flex items-center space-x-2">
                             <Button variant="outline" size="icon" className="rounded-full border-brand-500 bg-black/30 hover:bg-brand-500/10 h-12 w-12" onClick={handlePlayPause}>
@@ -931,6 +1004,12 @@ export default function Dashboard() {
                             <Button variant="outline" size="icon" className="rounded-full border-brand-500 bg-black/30 hover:bg-brand-500/10 h-12 w-12" onClick={handleSkip}>
                               <SkipForward className="h-6 w-6 text-brand-500" />
                             </Button>
+                          </div>
+                        )}
+                        {isHost && (
+                          <div className="flex items-center gap-2 w-40">
+                            <Volume2 className="h-4 w-4 text-gray-400 flex-shrink-0" />
+                            <Slider value={[Math.round(volume * 100)]} max={100} step={1} onValueChange={(v) => setVolume((v[0] ?? 100) / 100)} aria-label="Volume" />
                           </div>
                         )}
                       </div>
